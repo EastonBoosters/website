@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Container,
   Typography,
@@ -17,12 +17,22 @@ import {
   TextField,
   InputAdornment,
   Avatar,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
 } from "@mui/material";
 import { Download, Search, Refresh, TableChart } from "@mui/icons-material";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 
+declare const gapi: any;
+declare const google: any;
+
 const GOOGLE_CLIENT_ID = "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com";
 const ADMIN_API_URL = "https://kmppiucahe.execute-api.us-east-2.amazonaws.com/prod/admin/submissions";
+const SHEETS_DISCOVERY_DOC = "https://sheets.googleapis.com/$discovery/rest?version=v4";
+const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 
 interface ContactSubmission {
   id: string;
@@ -46,6 +56,30 @@ const Admin: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [idToken, setIdToken] = useState<string | null>(null);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
+  const [gapiReady, setGapiReady] = useState(false);
+  const [sheetsDialogOpen, setSheetsDialogOpen] = useState(false);
+  const [sheetsLoading, setSheetsLoading] = useState(false);
+  const [sheetsUrl, setSheetsUrl] = useState("");
+
+  useEffect(() => {
+    // Load Google API script
+    const script = document.createElement("script");
+    script.src = "https://apis.google.com/js/api.js";
+    script.onload = () => {
+      gapi.load("client", async () => {
+        await gapi.client.init({
+          apiKey: "", // Not needed for OAuth-only usage
+          discoveryDocs: [SHEETS_DISCOVERY_DOC],
+        });
+        setGapiReady(true);
+      });
+    };
+    document.body.appendChild(script);
+
+    return () => {
+      document.body.removeChild(script);
+    };
+  }, []);
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
     const token = credentialResponse.credential;
@@ -129,55 +163,127 @@ const Admin: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  const exportToGoogleSheets = () => {
+  const exportToGoogleSheets = async () => {
     if (submissions.length === 0) {
       alert("No submissions to export");
       return;
     }
 
-    // Create CSV content with proper escaping for Google Sheets
-    const headers = ["ID", "Name", "Email", "Message", "Submitted At", "Expires At"];
-    const rows = submissions.map((sub) => [
-      sub.id,
-      sub.name,
-      sub.email,
-      sub.message.replace(/"/g, '""').replace(/\n/g, " "), // Escape quotes and replace newlines
-      new Date(sub.createdAt).toLocaleString(),
-      sub.expiresAt ? new Date(sub.expiresAt * 1000).toLocaleString() : "N/A",
-    ]);
+    if (!gapiReady) {
+      setError("Google API is not ready. Please try again in a moment.");
+      return;
+    }
 
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
-    ].join("\n");
+    setSheetsLoading(true);
+    setError("");
 
-    // Create and download file optimized for Google Sheets import
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute(
-      "download",
-      `easton-boosters-submissions-${new Date().toISOString().split("T")[0]}.csv`
-    );
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    try {
+      // Request additional OAuth scopes for Sheets API
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: SHEETS_SCOPE,
+        callback: async (response: any) => {
+          if (response.error !== undefined) {
+            throw new Error(response.error);
+          }
 
-    // Show instructions for importing to Google Sheets
-    setTimeout(() => {
-      alert(
-        "CSV file downloaded!\n\n" +
-        "To import to Google Sheets:\n" +
-        "1. Go to sheets.google.com\n" +
-        "2. Click 'File' > 'Import'\n" +
-        "3. Click 'Upload' and select the downloaded CSV file\n" +
-        "4. Choose 'Replace spreadsheet' or 'Insert new sheet'\n" +
-        "5. Click 'Import data'\n\n" +
-        "The file is formatted for easy import with all data properly escaped."
-      );
-    }, 500);
+          // Set the access token for gapi client
+          gapi.client.setToken({ access_token: response.access_token });
+
+          // Create spreadsheet data
+          const headers = ["ID", "Name", "Email", "Message", "Submitted At", "Expires At"];
+          const rows = submissions.map((sub) => [
+            sub.id,
+            sub.name,
+            sub.email,
+            sub.message,
+            new Date(sub.createdAt).toLocaleString(),
+            sub.expiresAt ? new Date(sub.expiresAt * 1000).toLocaleString() : "N/A",
+          ]);
+
+          const values = [headers, ...rows];
+
+          // Create a new spreadsheet
+          const createResponse = await gapi.client.sheets.spreadsheets.create({
+            properties: {
+              title: `Easton Boosters Contact Submissions - ${new Date().toLocaleDateString()}`,
+            },
+            sheets: [
+              {
+                properties: {
+                  title: "Submissions",
+                  gridProperties: {
+                    rowCount: values.length + 1,
+                    columnCount: headers.length,
+                  },
+                },
+              },
+            ],
+          });
+
+          const spreadsheetId = createResponse.result.spreadsheetId;
+          const spreadsheetUrl = createResponse.result.spreadsheetUrl;
+
+          // Add data to the spreadsheet
+          await gapi.client.sheets.spreadsheets.values.update({
+            spreadsheetId: spreadsheetId,
+            range: "Submissions!A1",
+            valueInputOption: "RAW",
+            resource: {
+              values: values,
+            },
+          });
+
+          // Format the header row
+          await gapi.client.sheets.spreadsheets.batchUpdate({
+            spreadsheetId: spreadsheetId,
+            resource: {
+              requests: [
+                {
+                  repeatCell: {
+                    range: {
+                      sheetId: 0,
+                      startRowIndex: 0,
+                      endRowIndex: 1,
+                    },
+                    cell: {
+                      userEnteredFormat: {
+                        backgroundColor: { red: 0.2, green: 0.4, blue: 0.8 },
+                        textFormat: {
+                          foregroundColor: { red: 1, green: 1, blue: 1 },
+                          bold: true,
+                        },
+                      },
+                    },
+                    fields: "userEnteredFormat(backgroundColor,textFormat)",
+                  },
+                },
+                {
+                  autoResizeDimensions: {
+                    dimensions: {
+                      sheetId: 0,
+                      dimension: "COLUMNS",
+                      startIndex: 0,
+                      endIndex: headers.length,
+                    },
+                  },
+                },
+              ],
+            },
+          });
+
+          setSheetsUrl(spreadsheetUrl);
+          setSheetsDialogOpen(true);
+          setSheetsLoading(false);
+        },
+      });
+
+      tokenClient.requestAccessToken();
+    } catch (err) {
+      console.error("Error creating Google Sheet:", err);
+      setError(err instanceof Error ? err.message : "Failed to create Google Sheet. Please try again.");
+      setSheetsLoading(false);
+    }
   };
 
   const filteredSubmissions = submissions.filter(
@@ -270,12 +376,12 @@ const Admin: React.FC = () => {
               </Button>
               <Button
                 variant="contained"
-                startIcon={<TableChart />}
+                startIcon={sheetsLoading ? <CircularProgress size={20} /> : <TableChart />}
                 onClick={exportToGoogleSheets}
-                disabled={submissions.length === 0}
+                disabled={submissions.length === 0 || sheetsLoading || !gapiReady}
                 sx={{ mr: 1 }}
               >
-                Export to Sheets
+                {sheetsLoading ? "Creating Sheet..." : "Export to Sheets"}
               </Button>
               <Button
                 variant="outlined"
@@ -378,6 +484,39 @@ const Admin: React.FC = () => {
             Showing {filteredSubmissions.length} of {submissions.length} submissions
           </Typography>
         </Box>
+
+        {/* Success Dialog */}
+        <Dialog
+          open={sheetsDialogOpen}
+          onClose={() => setSheetsDialogOpen(false)}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle>Google Sheet Created Successfully!</DialogTitle>
+          <DialogContent>
+            <DialogContentText sx={{ mb: 2 }}>
+              Your contact form submissions have been exported to a new Google Sheet in your Google Drive.
+              The spreadsheet has been formatted with a header row and auto-resized columns.
+            </DialogContentText>
+            {sheetsUrl && (
+              <Button
+                variant="contained"
+                color="primary"
+                fullWidth
+                component="a"
+                href={sheetsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                startIcon={<TableChart />}
+              >
+                Open Google Sheet
+              </Button>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setSheetsDialogOpen(false)}>Close</Button>
+          </DialogActions>
+        </Dialog>
       </Box>
     </Container>
     </GoogleOAuthProvider>
