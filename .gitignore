@@ -53,3 +53,8 @@ dist-ssr
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# AWS Lambda deployment artifacts
+*.zip
+aws/lambda/*.zip
+aws/*.zip
