@@ -4,44 +4,21 @@ import {
   Typography,
   Paper,
   Box,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  Tabs,
+  Tab,
+  Avatar,
   Button,
   Alert,
-  CircularProgress,
-  Chip,
-  TextField,
-  InputAdornment,
-  Avatar,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
 } from "@mui/material";
-import { Download, Search, Refresh, TableChart } from "@mui/icons-material";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import AdminSubmissions from "../components/admin/AdminSubmissions";
+import AdminPhotos from "../components/admin/AdminPhotos";
+import AdminAbout from "../components/admin/AdminAbout";
 
 declare const gapi: any;
-declare const google: any;
 
 const GOOGLE_CLIENT_ID = "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com";
-const ADMIN_API_URL = "https://kmppiucahe.execute-api.us-east-2.amazonaws.com/prod/admin/submissions";
 const SHEETS_DISCOVERY_DOC = "https://sheets.googleapis.com/$discovery/rest?version=v4";
-const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
-
-interface ContactSubmission {
-  id: string;
-  name: string;
-  email: string;
-  message: string;
-  createdAt: string;
-  expiresAt?: number;
-}
 
 interface UserInfo {
   email: string;
@@ -49,17 +26,34 @@ interface UserInfo {
   picture: string;
 }
 
+interface TabPanelProps {
+  children?: React.ReactNode;
+  index: number;
+  value: number;
+}
+
+function TabPanel(props: TabPanelProps) {
+  const { children, value, index, ...other } = props;
+
+  return (
+    <div
+      role="tabpanel"
+      hidden={value !== index}
+      id={`admin-tabpanel-${index}`}
+      aria-labelledby={`admin-tab-${index}`}
+      {...other}
+    >
+      {value === index && <Box sx={{ py: 3 }}>{children}</Box>}
+    </div>
+  );
+}
+
 const Admin: React.FC = () => {
-  const [submissions, setSubmissions] = useState<ContactSubmission[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [tabValue, setTabValue] = useState(0);
   const [error, setError] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
   const [idToken, setIdToken] = useState<string | null>(null);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [gapiReady, setGapiReady] = useState(false);
-  const [sheetsDialogOpen, setSheetsDialogOpen] = useState(false);
-  const [sheetsLoading, setSheetsLoading] = useState(false);
-  const [sheetsUrl, setSheetsUrl] = useState("");
 
   useEffect(() => {
     // Load Google API script
@@ -68,7 +62,7 @@ const Admin: React.FC = () => {
     script.onload = () => {
       gapi.load("client", async () => {
         await gapi.client.init({
-          apiKey: "", // Not needed for OAuth-only usage
+          apiKey: "",
           discoveryDocs: [SHEETS_DISCOVERY_DOC],
         });
         setGapiReady(true);
@@ -85,219 +79,39 @@ const Admin: React.FC = () => {
     const token = credentialResponse.credential;
     setIdToken(token);
     setError("");
-    await loadSubmissions(token);
+
+    // Decode token to get user info
+    try {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+
+      const payload = JSON.parse(jsonPayload);
+      setUserInfo({
+        email: payload.email,
+        name: payload.name,
+        picture: payload.picture,
+      });
+    } catch (err) {
+      console.error("Error decoding token:", err);
+    }
   };
 
   const handleGoogleError = () => {
     setError("Google Sign-In failed. Please try again.");
   };
 
-  const loadSubmissions = async (token?: string) => {
-    const authToken = token || idToken;
-    if (!authToken) {
-      setError("Not authenticated. Please sign in.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      const response = await fetch(ADMIN_API_URL, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          throw new Error("Access denied. Only eastonboosters.org accounts are allowed.");
-        }
-        throw new Error(`API error: ${response.status}`);
-      }
-
-      const data = await response.json();
-      setSubmissions(data.submissions || []);
-      setUserInfo(data.user);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load submissions. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const exportToCSV = () => {
-    if (submissions.length === 0) {
-      alert("No submissions to export");
-      return;
-    }
-
-    // Create CSV content
-    const headers = ["ID", "Name", "Email", "Message", "Submitted At", "Expires At"];
-    const rows = submissions.map((sub) => [
-      sub.id,
-      sub.name,
-      sub.email,
-      sub.message.replace(/"/g, '""'), // Escape quotes
-      new Date(sub.createdAt).toLocaleString(),
-      sub.expiresAt ? new Date(sub.expiresAt * 1000).toLocaleString() : "N/A",
-    ]);
-
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
-    ].join("\n");
-
-    // Create and download file
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute(
-      "download",
-      `contact-submissions-${new Date().toISOString().split("T")[0]}.csv`
-    );
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const exportToGoogleSheets = async () => {
-    if (submissions.length === 0) {
-      alert("No submissions to export");
-      return;
-    }
-
-    if (!gapiReady) {
-      setError("Google API is not ready. Please try again in a moment.");
-      return;
-    }
-
-    setSheetsLoading(true);
-    setError("");
-
-    try {
-      // Request additional OAuth scopes for Sheets API
-      const tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: SHEETS_SCOPE,
-        callback: async (response: any) => {
-          if (response.error !== undefined) {
-            throw new Error(response.error);
-          }
-
-          // Set the access token for gapi client
-          gapi.client.setToken({ access_token: response.access_token });
-
-          // Create spreadsheet data
-          const headers = ["ID", "Name", "Email", "Message", "Submitted At", "Expires At"];
-          const rows = submissions.map((sub) => [
-            sub.id,
-            sub.name,
-            sub.email,
-            sub.message,
-            new Date(sub.createdAt).toLocaleString(),
-            sub.expiresAt ? new Date(sub.expiresAt * 1000).toLocaleString() : "N/A",
-          ]);
-
-          const values = [headers, ...rows];
-
-          // Create a new spreadsheet
-          const createResponse = await gapi.client.sheets.spreadsheets.create({
-            properties: {
-              title: `Easton Boosters Contact Submissions - ${new Date().toLocaleDateString()}`,
-            },
-            sheets: [
-              {
-                properties: {
-                  title: "Submissions",
-                  gridProperties: {
-                    rowCount: values.length + 1,
-                    columnCount: headers.length,
-                  },
-                },
-              },
-            ],
-          });
-
-          const spreadsheetId = createResponse.result.spreadsheetId;
-          const spreadsheetUrl = createResponse.result.spreadsheetUrl;
-
-          // Add data to the spreadsheet
-          await gapi.client.sheets.spreadsheets.values.update({
-            spreadsheetId: spreadsheetId,
-            range: "Submissions!A1",
-            valueInputOption: "RAW",
-            resource: {
-              values: values,
-            },
-          });
-
-          // Format the header row
-          await gapi.client.sheets.spreadsheets.batchUpdate({
-            spreadsheetId: spreadsheetId,
-            resource: {
-              requests: [
-                {
-                  repeatCell: {
-                    range: {
-                      sheetId: 0,
-                      startRowIndex: 0,
-                      endRowIndex: 1,
-                    },
-                    cell: {
-                      userEnteredFormat: {
-                        backgroundColor: { red: 0.2, green: 0.4, blue: 0.8 },
-                        textFormat: {
-                          foregroundColor: { red: 1, green: 1, blue: 1 },
-                          bold: true,
-                        },
-                      },
-                    },
-                    fields: "userEnteredFormat(backgroundColor,textFormat)",
-                  },
-                },
-                {
-                  autoResizeDimensions: {
-                    dimensions: {
-                      sheetId: 0,
-                      dimension: "COLUMNS",
-                      startIndex: 0,
-                      endIndex: headers.length,
-                    },
-                  },
-                },
-              ],
-            },
-          });
-
-          setSheetsUrl(spreadsheetUrl);
-          setSheetsDialogOpen(true);
-          setSheetsLoading(false);
-        },
-      });
-
-      tokenClient.requestAccessToken();
-    } catch (err) {
-      console.error("Error creating Google Sheet:", err);
-      setError(err instanceof Error ? err.message : "Failed to create Google Sheet. Please try again.");
-      setSheetsLoading(false);
-    }
-  };
-
-  const filteredSubmissions = submissions.filter(
-    (sub) =>
-      sub.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sub.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sub.message.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
   const handleSignOut = () => {
     setIdToken(null);
     setUserInfo(null);
-    setSubmissions([]);
     setError("");
+    setTabValue(0);
+  };
+
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
+    setTabValue(newValue);
   };
 
   if (!idToken) {
@@ -344,7 +158,7 @@ const Admin: React.FC = () => {
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3 }}>
             <Box>
               <Typography variant="h4" component="h1">
-                Contact Form Submissions
+                Admin Dashboard
               </Typography>
               {userInfo && (
                 <Box sx={{ display: "flex", alignItems: "center", mt: 1 }}>
@@ -355,170 +169,39 @@ const Admin: React.FC = () => {
                 </Box>
               )}
             </Box>
-            <Box>
-              <Button
-                variant="outlined"
-                startIcon={<Refresh />}
-                onClick={() => loadSubmissions()}
-                disabled={loading}
-                sx={{ mr: 1 }}
-              >
-                Refresh
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<Download />}
-                onClick={exportToCSV}
-                disabled={submissions.length === 0}
-                sx={{ mr: 1 }}
-              >
-                Export CSV
-              </Button>
-              <Button
-                variant="contained"
-                startIcon={sheetsLoading ? <CircularProgress size={20} /> : <TableChart />}
-                onClick={exportToGoogleSheets}
-                disabled={submissions.length === 0 || sheetsLoading || !gapiReady}
-                sx={{ mr: 1 }}
-              >
-                {sheetsLoading ? "Creating Sheet..." : "Export to Sheets"}
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={handleSignOut}
-              >
-                Sign Out
-              </Button>
-            </Box>
+            <Button
+              variant="outlined"
+              color="error"
+              onClick={handleSignOut}
+            >
+              Sign Out
+            </Button>
           </Box>
 
-          {error && (
-            <Alert severity="warning" sx={{ mb: 3 }}>
-              {error}
-            </Alert>
-          )}
+          <Paper sx={{ mb: 3 }}>
+            <Tabs
+              value={tabValue}
+              onChange={handleTabChange}
+              aria-label="admin tabs"
+              sx={{ borderBottom: 1, borderColor: 'divider' }}
+            >
+              <Tab label="Contact Submissions" />
+              <Tab label="Photo Gallery" />
+              <Tab label="About Page" />
+            </Tabs>
+          </Paper>
 
-        <Paper sx={{ mb: 3, p: 2 }}>
-          <TextField
-            fullWidth
-            placeholder="Search by name, email, or message..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search />
-                </InputAdornment>
-              ),
-            }}
-          />
-        </Paper>
-
-        <Paper>
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Message</TableCell>
-                  <TableCell>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center">
-                      <CircularProgress />
-                    </TableCell>
-                  </TableRow>
-                ) : filteredSubmissions.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center">
-                      <Typography variant="body2" color="text.secondary">
-                        No submissions found. {searchTerm && "Try a different search term."}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredSubmissions.map((sub) => (
-                    <TableRow key={sub.id}>
-                      <TableCell>
-                        {new Date(sub.createdAt).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>{sub.name}</TableCell>
-                      <TableCell>{sub.email}</TableCell>
-                      <TableCell>
-                        <Typography
-                          variant="body2"
-                          sx={{
-                            maxWidth: 300,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {sub.message}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Chip
-                          label="Unread"
-                          color="primary"
-                          size="small"
-                          variant="outlined"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="body2" color="text.secondary">
-            Showing {filteredSubmissions.length} of {submissions.length} submissions
-          </Typography>
+          <TabPanel value={tabValue} index={0}>
+            <AdminSubmissions idToken={idToken} gapiReady={gapiReady} />
+          </TabPanel>
+          <TabPanel value={tabValue} index={1}>
+            <AdminPhotos idToken={idToken} />
+          </TabPanel>
+          <TabPanel value={tabValue} index={2}>
+            <AdminAbout idToken={idToken} />
+          </TabPanel>
         </Box>
-
-        {/* Success Dialog */}
-        <Dialog
-          open={sheetsDialogOpen}
-          onClose={() => setSheetsDialogOpen(false)}
-          maxWidth="sm"
-          fullWidth
-        >
-          <DialogTitle>Google Sheet Created Successfully!</DialogTitle>
-          <DialogContent>
-            <DialogContentText sx={{ mb: 2 }}>
-              Your contact form submissions have been exported to a new Google Sheet in your Google Drive.
-              The spreadsheet has been formatted with a header row and auto-resized columns.
-            </DialogContentText>
-            {sheetsUrl && (
-              <Button
-                variant="contained"
-                color="primary"
-                fullWidth
-                component="a"
-                href={sheetsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                startIcon={<TableChart />}
-              >
-                Open Google Sheet
-              </Button>
-            )}
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setSheetsDialogOpen(false)}>Close</Button>
-          </DialogActions>
-        </Dialog>
-      </Box>
-    </Container>
+      </Container>
     </GoogleOAuthProvider>
   );
 };

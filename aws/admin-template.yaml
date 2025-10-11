@@ -1,0 +1,617 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Easton Boosters Admin Features (Photo Management and Content Management)
+
+Parameters:
+  MainApiGatewayId:
+    Type: String
+    Description: The ID of the main API Gateway from easton-boosters-v3 stack
+    Default: ""
+
+Resources:
+  # S3 Bucket for Photos
+  PhotosBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "eastonboosters-photos-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - GET
+              - PUT
+              - POST
+            AllowedOrigins:
+              - "https://eastonboosters.org"
+              - "http://localhost:5173"
+            MaxAge: 3000
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldVersions
+            Status: Enabled
+            NoncurrentVersionExpirationInDays: 30
+
+  # CloudFront Origin Access Identity
+  PhotosCloudFrontOAI:
+    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+    Properties:
+      CloudFrontOriginAccessIdentityConfig:
+        Comment: !Sub "OAI for eastonboosters-photos-${AWS::AccountId}"
+
+  # CloudFront Distribution for Photos
+  PhotosDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Easton Boosters Photos CDN
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+          Compress: true
+          DefaultTTL: 86400
+          MaxTTL: 31536000
+          MinTTL: 0
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt PhotosBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: !Sub "origin-access-identity/cloudfront/${PhotosCloudFrontOAI}"
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  # S3 Bucket Policy for CloudFront access
+  PhotosBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotosBucket
+      PolicyDocument:
+        Statement:
+          - Sid: AllowCloudFrontOAI
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity ${PhotosCloudFrontOAI}"
+            Action: s3:GetObject
+            Resource: !Sub "${PhotosBucket.Arn}/*"
+
+  # DynamoDB Table for Photos Metadata
+  PhotosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: "id"
+          AttributeType: "S"
+      KeySchema:
+        - AttributeName: "id"
+          KeyType: "HASH"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+
+  # DynamoDB Table for About Page Content
+  AboutContentTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: "id"
+          AttributeType: "S"
+      KeySchema:
+        - AttributeName: "id"
+          KeyType: "HASH"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+
+  # Photo Management Lambda Function
+  PhotoManagementLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !GetAtt PhotoManagementLambdaRole.Arn
+      Code:
+        S3Bucket: eastonboosters-website
+        S3Key: photo-management.zip
+      Runtime: nodejs22.x
+      Timeout: 30
+      Environment:
+        Variables:
+          PHOTOS_TABLE: !Ref PhotosTable
+          PHOTOS_BUCKET: !Ref PhotosBucket
+          CLOUDFRONT_DOMAIN: !GetAtt PhotosDistribution.DomainName
+          GOOGLE_CLIENT_ID: "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com"
+
+  # IAM Role for Photo Management Lambda
+  PhotoManagementLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: PhotoManagementPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Scan
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt PhotosTable.Arn
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:GetObject
+                Resource: !Sub "${PhotosBucket.Arn}/*"
+
+  # Content Management Lambda Function
+  ContentManagementLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !GetAtt ContentManagementLambdaRole.Arn
+      Code:
+        S3Bucket: eastonboosters-website
+        S3Key: content-management.zip
+      Runtime: nodejs22.x
+      Timeout: 10
+      Environment:
+        Variables:
+          CONTENT_TABLE: !Ref AboutContentTable
+          GOOGLE_CLIENT_ID: "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com"
+
+  # IAM Role for Content Management Lambda
+  ContentManagementLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ContentManagementPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                Resource: !GetAtt AboutContentTable.Arn
+
+  # Create new API Gateway for admin features
+  AdminApiGateway:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: EastonBoostersAdminApi
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  # Admin root resource
+  AdminResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !GetAtt AdminApiGateway.RootResourceId
+      PathPart: admin
+
+  # Photos resources
+  PhotosResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref AdminResource
+      PathPart: photos
+
+  PhotosUploadResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref PhotosResource
+      PathPart: upload
+
+  PhotosConfirmResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref PhotosResource
+      PathPart: confirm
+
+  PhotosIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref PhotosResource
+      PathPart: "{photoId}"
+
+  # Content resources
+  ContentResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !GetAtt AdminApiGateway.RootResourceId
+      PathPart: content
+
+  ContentAboutResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref ContentResource
+      PathPart: about
+
+  AdminContentResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref AdminResource
+      PathPart: content
+
+  AdminContentAboutResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !Ref AdminContentResource
+      PathPart: about
+
+  # API Methods
+  PhotosUploadMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosUploadResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  PhotosConfirmMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosConfirmResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  PhotosGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  PhotosDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosIdResource
+      HttpMethod: DELETE
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  ContentAboutGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref ContentAboutResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ContentManagementLambda.Arn}/invocations"
+
+  AdminContentAboutPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref AdminContentAboutResource
+      HttpMethod: PUT
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ContentManagementLambda.Arn}/invocations"
+
+  # OPTIONS methods for CORS
+  PhotosUploadOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosUploadResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'https://eastonboosters.org'"
+              method.response.header.Access-Control-Allow-Credentials: "'true'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Credentials: true
+          ResponseModels:
+            application/json: "Empty"
+
+  PhotosConfirmOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosConfirmResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'https://eastonboosters.org'"
+              method.response.header.Access-Control-Allow-Credentials: "'true'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Credentials: true
+          ResponseModels:
+            application/json: "Empty"
+
+  PhotosOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'https://eastonboosters.org'"
+              method.response.header.Access-Control-Allow-Credentials: "'true'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Credentials: true
+          ResponseModels:
+            application/json: "Empty"
+
+  PhotosIdOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PhotosIdResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'DELETE,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'https://eastonboosters.org'"
+              method.response.header.Access-Control-Allow-Credentials: "'true'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Credentials: true
+          ResponseModels:
+            application/json: "Empty"
+
+  ContentAboutOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref ContentAboutResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          ResponseModels:
+            application/json: "Empty"
+
+  AdminContentAboutOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref AdminContentAboutResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'PUT,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'https://eastonboosters.org'"
+              method.response.header.Access-Control-Allow-Credentials: "'true'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Credentials: true
+          ResponseModels:
+            application/json: "Empty"
+
+  # Lambda Permissions
+  PhotoManagementLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt PhotoManagementLambda.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AdminApiGateway}/*/*/*"
+
+  ContentManagementLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ContentManagementLambda.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AdminApiGateway}/*/*/*"
+
+  # API Gateway Deployment
+  AdminApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - PhotosUploadMethod
+      - PhotosConfirmMethod
+      - PhotosGetMethod
+      - PhotosDeleteMethod
+      - PhotosUploadOptionsMethod
+      - PhotosConfirmOptionsMethod
+      - PhotosOptionsMethod
+      - PhotosIdOptionsMethod
+      - ContentAboutGetMethod
+      - AdminContentAboutPutMethod
+      - ContentAboutOptionsMethod
+      - AdminContentAboutOptionsMethod
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      StageName: prod
+      Description: "Admin API deployment"
+
+Outputs:
+  AdminApiURL:
+    Description: "Base URL for Admin API"
+    Value: !Sub "https://${AdminApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod"
+
+  PhotosApiURL:
+    Description: "URL for Photos API"
+    Value: !Sub "https://${AdminApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod/admin/photos"
+
+  ContentApiURL:
+    Description: "URL for Content API (public)"
+    Value: !Sub "https://${AdminApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod/content/about"
+
+  AdminContentApiURL:
+    Description: "URL for Content API (admin)"
+    Value: !Sub "https://${AdminApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod/admin/content/about"
+
+  PhotosBucketName:
+    Description: "S3 Bucket for Photos"
+    Value: !Ref PhotosBucket
+
+  PhotosDistributionDomain:
+    Description: "CloudFront Distribution Domain for Photos"
+    Value: !GetAtt PhotosDistribution.DomainName
+
+  PhotosTableName:
+    Description: "DynamoDB Table for Photos Metadata"
+    Value: !Ref PhotosTable
+
+  AboutContentTableName:
+    Description: "DynamoDB Table for About Content"
+    Value: !Ref AboutContentTable
