@@ -1,6 +1,10 @@
-const AWS = require("aws-sdk");
-const dynamoDb = new AWS.DynamoDB.DocumentClient();
-const ses = new AWS.SES();
+const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
+const { DynamoDBDocumentClient, PutCommand } = require("@aws-sdk/lib-dynamodb");
+const { SESClient, SendEmailCommand } = require("@aws-sdk/client-ses");
+
+const dynamoClient = new DynamoDBClient({});
+const dynamoDb = DynamoDBDocumentClient.from(dynamoClient);
+const ses = new SESClient({});
 
 exports.handler = async (event) => {
   const { TABLE_NAME, SES_EMAIL } = process.env;
@@ -82,8 +86,8 @@ exports.handler = async (event) => {
   };
 
   try {
-    await dynamoDb.put(dynamoParams).promise();
-    await ses.sendEmail(sesParams).promise();
+    await dynamoDb.send(new PutCommand(dynamoParams));
+    await ses.send(new SendEmailCommand(sesParams));
 
     return {
       statusCode: 200,
