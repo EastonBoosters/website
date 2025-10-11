@@ -13,6 +13,7 @@ import About from "./pages/About";
 import Merch from "./pages/Merch";
 import Photos from "./pages/Photos";
 import Contact from "./pages/Contact";
+import Admin from "./pages/Admin";
 import "./App.css";
 
 const App: React.FC = () => {
@@ -37,6 +38,7 @@ const App: React.FC = () => {
               <Route path="/merch" element={<Merch />} />
               <Route path="/photos" element={<Photos />} />
               <Route path="/contact" element={<Contact />} />
+              <Route path="/admin" element={<Admin />} />
             </Routes>
           </main>
           <Footer />
