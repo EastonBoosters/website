@@ -3,7 +3,8 @@ import { Container, Typography, Paper, Box } from "@mui/material";
 
 // Replace the placeholder YOUR_CALENDAR_ID with your actual Google Calendar ID
 // You can find it in your Google Calendar settings under "Integrate calendar"
-const calendarId = "YOUR_CALENDAR_ID_GOES_HERE";
+const calendarId =
+  "c_75c3ec71f9c872c81beda5025f7843fe37bef7391e610c0fe8c0d53c89d6353e@group.calendar.google.com";
 
 const Calendar: React.FC = () => {
   return (
