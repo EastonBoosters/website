@@ -15,7 +15,10 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref ContactFormTable
+          RATE_LIMIT_TABLE_NAME: !Ref RateLimitTable
           SES_EMAIL: info@eastonboosters.org
+          MONTHLY_EMAIL_LIMIT: "3000"
+          RECAPTCHA_SECRET_KEY: ""  # Set this manually in AWS Lambda console after deployment
 
   LambdaExecutionRole:
     Type: AWS::IAM::Role
@@ -36,6 +39,12 @@ Resources:
                 Action:
                   - dynamodb:PutItem
                 Resource: !GetAtt ContactFormTable.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt RateLimitTable.Arn
         - PolicyName: LambdaSESPolicy
           PolicyDocument:
             Version: "2012-10-17"
@@ -128,6 +137,18 @@ Resources:
           AttributeType: "S"
       KeySchema:
         - AttributeName: "id"
+          KeyType: "HASH"
+      BillingMode: PAY_PER_REQUEST
+
+  RateLimitTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: EastonBoostersRateLimit
+      AttributeDefinitions:
+        - AttributeName: "monthYear"
+          AttributeType: "S"
+      KeySchema:
+        - AttributeName: "monthYear"
           KeyType: "HASH"
       BillingMode: PAY_PER_REQUEST
 

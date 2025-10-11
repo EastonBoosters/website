@@ -5,6 +5,7 @@
 
 export const config = {
   apiGatewayUrl: import.meta.env.VITE_API_GATEWAY_URL || '',
+  recaptchaSiteKey: import.meta.env.VITE_RECAPTCHA_SITE_KEY || '',
 } as const;
 
 /**

@@ -2,7 +2,7 @@ exports.handler = async (event) => {
   // Log the event for debugging
   console.log("Event received:", JSON.stringify(event, null, 2));
 
-  const { TABLE_NAME, SES_EMAIL } = process.env;
+  const { TABLE_NAME, RATE_LIMIT_TABLE_NAME, SES_EMAIL, MONTHLY_EMAIL_LIMIT, RECAPTCHA_SECRET_KEY } = process.env;
 
   // Basic CORS headers
   const corsHeaders = {
@@ -14,10 +14,10 @@ exports.handler = async (event) => {
   // Wrap everything in try-catch to catch ANY error
   try {
     // Lazy load AWS SDK to catch initialization errors
-    let DynamoDBClient, DynamoDBDocumentClient, PutCommand, SESClient, SendEmailCommand;
+    let DynamoDBClient, DynamoDBDocumentClient, PutCommand, GetCommand, UpdateCommand, SESClient, SendEmailCommand;
     try {
       ({ DynamoDBClient } = require("@aws-sdk/client-dynamodb"));
-      ({ DynamoDBDocumentClient, PutCommand } = require("@aws-sdk/lib-dynamodb"));
+      ({ DynamoDBDocumentClient, PutCommand, GetCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb"));
       ({ SESClient, SendEmailCommand } = require("@aws-sdk/client-ses"));
     } catch (sdkError) {
       console.error("Error loading AWS SDK:", sdkError);
@@ -67,7 +67,7 @@ exports.handler = async (event) => {
       };
     }
 
-    const { name, email, message } = data;
+    const { name, email, message, recaptchaToken } = data;
 
     if (!name || !email || !message) {
       return {
@@ -77,6 +77,62 @@ exports.handler = async (event) => {
           message: "Missing required fields: name, email, and message.",
         }),
       };
+    }
+
+    // Verify reCAPTCHA token if provided
+    if (RECAPTCHA_SECRET_KEY && recaptchaToken) {
+      try {
+        const recaptchaResponse = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: `secret=${RECAPTCHA_SECRET_KEY}&response=${recaptchaToken}`,
+        });
+        const recaptchaResult = await recaptchaResponse.json();
+
+        if (!recaptchaResult.success || recaptchaResult.score < 0.5) {
+          console.log("reCAPTCHA verification failed:", recaptchaResult);
+          return {
+            statusCode: 400,
+            headers: finalCorsHeaders,
+            body: JSON.stringify({
+              message: "reCAPTCHA verification failed. Please try again.",
+            }),
+          };
+        }
+      } catch (recaptchaError) {
+        console.error("reCAPTCHA verification error:", recaptchaError);
+        // Continue without reCAPTCHA verification if it fails
+      }
+    }
+
+    // Check rate limit
+    const currentMonth = new Date().toISOString().slice(0, 7); // Format: "2025-10"
+
+    try {
+      const dynamoClient = new DynamoDBClient({});
+      const dynamoDb = DynamoDBDocumentClient.from(dynamoClient);
+
+      // Get current month's email count
+      const getRateLimitResult = await dynamoDb.send(new GetCommand({
+        TableName: RATE_LIMIT_TABLE_NAME,
+        Key: { monthYear: currentMonth },
+      }));
+
+      const currentCount = getRateLimitResult.Item?.emailCount || 0;
+      const limit = parseInt(MONTHLY_EMAIL_LIMIT || "3000", 10);
+
+      if (currentCount >= limit) {
+        return {
+          statusCode: 429,
+          headers: finalCorsHeaders,
+          body: JSON.stringify({
+            message: "Monthly email limit reached. Please try again next month.",
+          }),
+        };
+      }
+    } catch (rateLimitError) {
+      console.error("Rate limit check error:", rateLimitError);
+      // Continue if rate limit check fails (fail open)
     }
 
     const dynamoParams = {
@@ -115,6 +171,23 @@ exports.handler = async (event) => {
 
       await dynamoDb.send(new PutCommand(dynamoParams));
       await ses.send(new SendEmailCommand(sesParams));
+
+      // Increment rate limit counter
+      try {
+        await dynamoDb.send(new UpdateCommand({
+          TableName: RATE_LIMIT_TABLE_NAME,
+          Key: { monthYear: currentMonth },
+          UpdateExpression: "SET emailCount = if_not_exists(emailCount, :zero) + :inc, lastUpdated = :now",
+          ExpressionAttributeValues: {
+            ":inc": 1,
+            ":zero": 0,
+            ":now": new Date().toISOString(),
+          },
+        }));
+      } catch (updateError) {
+        console.error("Failed to update rate limit counter:", updateError);
+        // Don't fail the request if counter update fails
+      }
 
       return {
         statusCode: 200,

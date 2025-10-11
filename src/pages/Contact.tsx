@@ -9,6 +9,7 @@ import {
   Alert,
   CircularProgress,
 } from "@mui/material";
+import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { config, validateEnv } from "../config/env";
 
 const Contact: React.FC = () => {
@@ -19,6 +20,7 @@ const Contact: React.FC = () => {
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [alertMessage, setAlertMessage] = useState("");
+  const { executeRecaptcha } = useGoogleReCaptcha();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,13 +37,24 @@ const Contact: React.FC = () => {
       return;
     }
 
+    // Get reCAPTCHA token
+    let recaptchaToken = "";
+    if (executeRecaptcha && config.recaptchaSiteKey) {
+      try {
+        recaptchaToken = await executeRecaptcha("contact_form_submit");
+      } catch (error) {
+        console.error("reCAPTCHA error:", error);
+        // Continue without reCAPTCHA if it fails
+      }
+    }
+
     try {
       const response = await fetch(config.apiGatewayUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ name, email, message }),
+        body: JSON.stringify({ name, email, message, recaptchaToken }),
       });
 
       const result = await response.json();
@@ -136,6 +149,19 @@ const Contact: React.FC = () => {
             >
               {alertMessage}
             </Alert>
+          )}
+          {config.recaptchaSiteKey && (
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: "block" }}>
+              This site is protected by reCAPTCHA and the Google{" "}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+                Privacy Policy
+              </a>{" "}
+              and{" "}
+              <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">
+                Terms of Service
+              </a>{" "}
+              apply.
+            </Typography>
           )}
         </Paper>
       </Box>

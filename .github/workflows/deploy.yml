@@ -39,6 +39,7 @@ jobs:
       - name: Build
         env:
           VITE_API_GATEWAY_URL: ${{ steps.get-api-url.outputs.api_url }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY }}
         run: npm run build
 
       - name: Deploy to GitHub Pages
