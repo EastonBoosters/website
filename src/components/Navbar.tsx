@@ -28,9 +28,16 @@ const Navbar: React.FC = () => {
 
   const drawer = (
     <Box onClick={handleDrawerToggle} sx={{ textAlign: "center" }}>
-      <Typography variant="h6" sx={{ my: 2 }}>
-        Easton Boosters
-      </Typography>
+      <Box sx={{ my: 2, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <img
+          src="/logo.jpg"
+          alt="Easton Boosters Logo"
+          style={{ height: "40px", marginBottom: "8px" }}
+        />
+        <Typography variant="h6">
+          Easton Boosters
+        </Typography>
+      </Box>
       <List>
         <ListItem disablePadding>
           <ListItemButton component={Link} to="/">
@@ -70,11 +77,18 @@ const Navbar: React.FC = () => {
     <>
       <AppBar position="static">
         <Toolbar>
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-            <Link to="/" style={{ textDecoration: "none", color: "inherit" }}>
-              Easton Boosters
+          <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1 }}>
+            <Link to="/" style={{ textDecoration: "none", color: "inherit", display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <img
+                src="/logo.jpg"
+                alt="Easton Boosters Logo"
+                style={{ height: "48px", display: "block" }}
+              />
+              <Typography variant="h6" component="div" sx={{ fontSize: { xs: "0.9rem", sm: "1.25rem" } }}>
+                Easton Boosters
+              </Typography>
             </Link>
-          </Typography>
+          </Box>
           {isMobile ? (
             <IconButton
               color="inherit"

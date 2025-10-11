@@ -12,7 +12,7 @@ import {
   Card,
   CardContent,
 } from "@mui/material";
-import { Phone, Email, LocationOn, Schedule } from "@mui/icons-material";
+import { Email, LocationOn, Facebook } from "@mui/icons-material";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { config, validateEnv } from "../config/env";
 import { analytics } from "../utils/analytics";
@@ -114,23 +114,6 @@ const Contact: React.FC = () => {
             <Card>
               <CardContent>
                 <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
-                  <Phone sx={{ mr: 1, color: "primary.main" }} />
-                  <Typography variant="h6">Phone</Typography>
-                </Box>
-                <Typography variant="body1" color="text.secondary">
-                  (555) 123-4567
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  Monday - Friday: 9:00 AM - 5:00 PM
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Card>
-              <CardContent>
-                <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
                   <Email sx={{ mr: 1, color: "primary.main" }} />
                   <Typography variant="h6">Email</Typography>
                 </Box>
@@ -152,13 +135,10 @@ const Contact: React.FC = () => {
                   <Typography variant="h6">Location</Typography>
                 </Box>
                 <Typography variant="body1" color="text.secondary">
-                  Easton High School
+                  PO Box 101
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  319 Morgnec Road
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Easton, CT 06612
+                  Easton, ME 04740
                 </Typography>
               </CardContent>
             </Card>
@@ -168,18 +148,23 @@ const Contact: React.FC = () => {
             <Card>
               <CardContent>
                 <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
-                  <Schedule sx={{ mr: 1, color: "primary.main" }} />
-                  <Typography variant="h6">Office Hours</Typography>
+                  <Facebook sx={{ mr: 1, color: "primary.main" }} />
+                  <Typography variant="h6">Social Media</Typography>
                 </Box>
-                <Typography variant="body2" color="text.secondary">
-                  Monday - Friday: 9:00 AM - 5:00 PM
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Follow us on Facebook for updates and news
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Saturday: By appointment only
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Sunday: Closed
-                </Typography>
+                <Button
+                  variant="outlined"
+                  startIcon={<Facebook />}
+                  component="a"
+                  href="https://www.facebook.com/profile.php?id=61579917967412"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{ mt: 1 }}
+                >
+                  Visit Our Page
+                </Button>
               </CardContent>
             </Card>
           </Grid>
