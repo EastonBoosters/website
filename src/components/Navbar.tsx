@@ -69,6 +69,11 @@ const Navbar: React.FC = () => {
             <ListItemText primary="Contact" />
           </ListItemButton>
         </ListItem>
+        <ListItem disablePadding>
+          <ListItemButton component={Link} to="/admin">
+            <ListItemText primary="Admin" />
+          </ListItemButton>
+        </ListItem>
       </List>
     </Box>
   );
@@ -117,6 +122,9 @@ const Navbar: React.FC = () => {
               </Button>
               <Button color="inherit" component={Link} to="/contact">
                 Contact
+              </Button>
+              <Button color="inherit" component={Link} to="/admin">
+                Admin
               </Button>
             </>
           )}

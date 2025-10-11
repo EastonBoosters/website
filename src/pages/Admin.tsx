@@ -18,7 +18,7 @@ import {
   InputAdornment,
   Avatar,
 } from "@mui/material";
-import { Download, Search, Refresh } from "@mui/icons-material";
+import { Download, Search, Refresh, TableChart } from "@mui/icons-material";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 
 const GOOGLE_CLIENT_ID = "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com";
@@ -129,6 +129,57 @@ const Admin: React.FC = () => {
     document.body.removeChild(link);
   };
 
+  const exportToGoogleSheets = () => {
+    if (submissions.length === 0) {
+      alert("No submissions to export");
+      return;
+    }
+
+    // Create CSV content with proper escaping for Google Sheets
+    const headers = ["ID", "Name", "Email", "Message", "Submitted At", "Expires At"];
+    const rows = submissions.map((sub) => [
+      sub.id,
+      sub.name,
+      sub.email,
+      sub.message.replace(/"/g, '""').replace(/\n/g, " "), // Escape quotes and replace newlines
+      new Date(sub.createdAt).toLocaleString(),
+      sub.expiresAt ? new Date(sub.expiresAt * 1000).toLocaleString() : "N/A",
+    ]);
+
+    const csvContent = [
+      headers.join(","),
+      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
+    ].join("\n");
+
+    // Create and download file optimized for Google Sheets import
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute(
+      "download",
+      `easton-boosters-submissions-${new Date().toISOString().split("T")[0]}.csv`
+    );
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    // Show instructions for importing to Google Sheets
+    setTimeout(() => {
+      alert(
+        "CSV file downloaded!\n\n" +
+        "To import to Google Sheets:\n" +
+        "1. Go to sheets.google.com\n" +
+        "2. Click 'File' > 'Import'\n" +
+        "3. Click 'Upload' and select the downloaded CSV file\n" +
+        "4. Choose 'Replace spreadsheet' or 'Insert new sheet'\n" +
+        "5. Click 'Import data'\n\n" +
+        "The file is formatted for easy import with all data properly escaped."
+      );
+    }, 500);
+  };
+
   const filteredSubmissions = submissions.filter(
     (sub) =>
       sub.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -216,6 +267,15 @@ const Admin: React.FC = () => {
                 sx={{ mr: 1 }}
               >
                 Export CSV
+              </Button>
+              <Button
+                variant="contained"
+                startIcon={<TableChart />}
+                onClick={exportToGoogleSheets}
+                disabled={submissions.length === 0}
+                sx={{ mr: 1 }}
+              >
+                Export to Sheets
               </Button>
               <Button
                 variant="outlined"
