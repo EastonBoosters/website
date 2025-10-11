@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Container, IconButton } from "@mui/material";
-import { Facebook, Instagram } from "@mui/icons-material";
+import { Facebook } from "@mui/icons-material";
 
 const Footer: React.FC = () => {
   return (
@@ -24,7 +24,6 @@ const Footer: React.FC = () => {
           aria-label="Facebook"
           component="a"
           href="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fprofile.php%3Fid%3D61579917967412&tabs=timeline&width=500&height=500&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true&appId"
-          width="100%"
           target="_blank"
           rel="noopener noreferrer"
         >

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Container,
   Typography,
@@ -29,7 +29,7 @@ interface ContactSubmission {
 }
 
 const Admin: React.FC = () => {
-  const [submissions, setSubmissions] = useState<ContactSubmission[]>([]);
+  const [submissions] = useState<ContactSubmission[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
