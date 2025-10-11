@@ -1,0 +1,207 @@
+# Staging Environment CloudFormation Template
+# This is a complete copy of template.yaml with staging-specific names
+# Deploy with: aws cloudformation deploy --template-file aws/template-staging.yaml --stack-name easton-boosters-staging --capabilities CAPABILITY_IAM
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Easton Boosters Website Backend - STAGING Environment
+
+Resources:
+  ContactFormLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: ContactFormLambda-Staging
+      Handler: index.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: eastonboosters-website
+        S3Key: contact-form.zip
+      Runtime: nodejs22.x
+      Timeout: 10
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ContactFormTable
+          RATE_LIMIT_TABLE_NAME: !Ref RateLimitTable
+          SES_EMAIL: info@eastonboosters.org
+          MONTHLY_EMAIL_LIMIT: "100"  # Lower limit for staging
+          RECAPTCHA_SECRET_KEY: ""  # Set this manually in AWS Lambda console after deployment
+
+  # CloudWatch Logs retention for Lambda
+  ContactFormLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ContactFormLambda}"
+      RetentionInDays: 7  # Shorter retention for staging
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ContactFormLambdaRole-Staging
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LambdaDynamoDBPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                Resource: !GetAtt ContactFormTable.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt RateLimitTable.Arn
+        - PolicyName: LambdaSESPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ses:SendEmail
+                Resource: "*"
+
+  ApiGateway:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: ContactFormApi-Staging
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  ApiGatewayResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: contact
+
+  ApiGatewayMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref ApiGatewayResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ContactFormLambda.Arn}/invocations"
+
+  ApiGatewayOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref ApiGatewayResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"  # Allow all origins in staging
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          ResponseModels:
+            application/json: "Empty"
+
+  LambdaApiGatewayPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ContactFormLambda.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*"
+
+  ApiGatewayDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - ApiGatewayMethod
+      - ApiGatewayOptionsMethod
+    Properties:
+      RestApiId: !Ref ApiGateway
+      StageName: staging
+      Description: "Staging deployment"
+
+  ContactFormTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: EastonBoostersContactForm-Staging
+      AttributeDefinitions:
+        - AttributeName: "id"
+          AttributeType: "S"
+      KeySchema:
+        - AttributeName: "id"
+          KeyType: "HASH"
+      BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: "expiresAt"
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+
+  RateLimitTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: EastonBoostersRateLimit-Staging
+      AttributeDefinitions:
+        - AttributeName: "monthYear"
+          AttributeType: "S"
+      KeySchema:
+        - AttributeName: "monthYear"
+          KeyType: "HASH"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+
+  # API Gateway Usage Plan with Throttling
+  ApiGatewayUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    DependsOn: ApiGatewayDeployment
+    Properties:
+      UsagePlanName: ContactFormUsagePlan-Staging
+      Description: Throttling limits for staging contact form API
+      ApiStages:
+        - ApiId: !Ref ApiGateway
+          Stage: staging
+      Throttle:
+        RateLimit: 20  # Higher limit for testing
+        BurstLimit: 40
+
+  # No alarms in staging to reduce noise
+  # SNS and alarms can be added if needed
+
+Outputs:
+  ApiGatewayInvokeURL:
+    Description: "URL to invoke the API Gateway (Staging)"
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/staging/contact"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiUrl"
+
+  LambdaFunctionName:
+    Description: "Lambda Function Name"
+    Value: !Ref ContactFormLambda
+    Export:
+      Name: !Sub "${AWS::StackName}-LambdaName"
