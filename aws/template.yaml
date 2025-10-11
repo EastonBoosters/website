@@ -149,6 +149,9 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: "expiresAt"
         Enabled: true  # Auto-delete submissions after 90 days (GDPR compliance)
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS  # Encryption at rest with AWS managed keys
 
   RateLimitTable:
     Type: AWS::DynamoDB::Table
@@ -161,6 +164,90 @@ Resources:
         - AttributeName: "monthYear"
           KeyType: "HASH"
       BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS  # Encryption at rest with AWS managed keys
+
+  # API Gateway Usage Plan with Throttling (Priority 2: DDoS protection)
+  ApiGatewayUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    DependsOn: ApiGatewayDeployment
+    Properties:
+      UsagePlanName: ContactFormUsagePlan
+      Description: Throttling limits for contact form API
+      ApiStages:
+        - ApiId: !Ref ApiGateway
+          Stage: prod
+      Throttle:
+        RateLimit: 10  # 10 requests per second
+        BurstLimit: 20  # Allow bursts up to 20 requests
+
+  # SNS Topic for CloudWatch Alarms (Priority 2: Monitoring)
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: EastonBoostersAlerts
+      DisplayName: Easton Boosters Website Alerts
+      Subscription:
+        - Endpoint: info@eastonboosters.org
+          Protocol: email
+
+  # CloudWatch Alarm: Lambda Error Rate
+  LambdaErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ContactForm-LambdaErrorRate
+      AlarmDescription: Alert when Lambda error rate exceeds 5%
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300  # 5 minutes
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ContactFormLambda
+      AlarmActions:
+        - !Ref AlarmTopic
+      TreatMissingData: notBreaching
+
+  # CloudWatch Alarm: Rate Limit Warning (80% of monthly quota)
+  RateLimitWarningAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ContactForm-RateLimitWarning
+      AlarmDescription: Alert when monthly email count exceeds 80% of limit (2400/3000)
+      MetricName: EmailCount
+      Namespace: EastonBoosters
+      Statistic: Maximum
+      Period: 3600  # 1 hour
+      EvaluationPeriods: 1
+      Threshold: 2400
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      TreatMissingData: notBreaching
+
+  # CloudWatch Alarm: API Gateway 5xx Errors
+  ApiGateway5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ContactForm-ApiGateway5xxErrors
+      AlarmDescription: Alert on API Gateway 5xx errors
+      MetricName: 5XXError
+      Namespace: AWS/ApiGateway
+      Statistic: Sum
+      Period: 300  # 5 minutes
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: ApiName
+          Value: !Ref ApiGateway
+      AlarmActions:
+        - !Ref AlarmTopic
+      TreatMissingData: notBreaching
 
 Outputs:
   ApiGatewayInvokeURL:
