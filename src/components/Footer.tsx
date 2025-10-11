@@ -23,20 +23,12 @@ const Footer: React.FC = () => {
         <IconButton
           aria-label="Facebook"
           component="a"
-          href="https://www.facebook.com"
+          href="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fprofile.php%3Fid%3D61579917967412&tabs=timeline&width=500&height=500&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true&appId"
+          width="100%"
           target="_blank"
           rel="noopener noreferrer"
         >
           <Facebook />
-        </IconButton>
-        <IconButton
-          aria-label="Instagram"
-          component="a"
-          href="https://www.instagram.com"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Instagram />
         </IconButton>
       </Container>
     </Box>
