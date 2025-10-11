@@ -8,9 +8,14 @@ import {
   Button,
   Alert,
   CircularProgress,
+  Grid,
+  Card,
+  CardContent,
 } from "@mui/material";
+import { Phone, Email, LocationOn, Schedule } from "@mui/icons-material";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { config, validateEnv } from "../config/env";
+import { analytics } from "../utils/analytics";
 
 const Contact: React.FC = () => {
   const [name, setName] = useState("");
@@ -27,13 +32,16 @@ const Contact: React.FC = () => {
     setStatus("loading");
     setAlertMessage("");
 
+    // Track form submission attempt
+    analytics.formSubmitted();
+
     const envValidation = validateEnv();
     if (!envValidation.isValid) {
       setStatus("error");
-      setAlertMessage(
-        "API Gateway URL is not configured. Please contact the site administrator."
-      );
+      const errorMsg = "API Gateway URL is not configured. Please contact the site administrator.";
+      setAlertMessage(errorMsg);
       console.error("Missing environment variables:", envValidation.missingVars);
+      analytics.formError("Configuration error: Missing environment variables");
       return;
     }
 
@@ -67,24 +75,119 @@ const Contact: React.FC = () => {
         setName("");
         setEmail("");
         setMessage("");
+        // Track successful submission
+        analytics.formSuccess();
       } else {
         setStatus("error");
-        setAlertMessage(
-          result.message || "Failed to send message. Please try again."
-        );
+        const errorMsg = result.message || "Failed to send message. Please try again.";
+        setAlertMessage(errorMsg);
+        // Track form error
+        analytics.formError(result.message || "Unknown API error");
       }
     } catch (error) {
       console.error("Error sending message:", error);
       setStatus("error");
       setAlertMessage("An unexpected error occurred. Please try again later.");
+      // Track network error
+      analytics.formError("Network error: Unable to reach server");
+    }
+  };
+
+  // Track when user starts filling the form (focus on first field)
+  const handleFormStart = () => {
+    if (status === "idle") {
+      analytics.formStarted();
+      setStatus("idle"); // Keep status as idle, just track the event
     }
   };
 
   return (
-    <Container maxWidth="sm">
+    <Container maxWidth="lg">
       <Box sx={{ my: 4 }}>
         <Typography variant="h4" component="h1" gutterBottom>
           Contact Us
+        </Typography>
+
+        {/* Contact Information Cards */}
+        <Grid container spacing={3} sx={{ mb: 4 }}>
+          <Grid item xs={12} md={6}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
+                  <Phone sx={{ mr: 1, color: "primary.main" }} />
+                  <Typography variant="h6">Phone</Typography>
+                </Box>
+                <Typography variant="body1" color="text.secondary">
+                  (555) 123-4567
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  Monday - Friday: 9:00 AM - 5:00 PM
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          <Grid item xs={12} md={6}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
+                  <Email sx={{ mr: 1, color: "primary.main" }} />
+                  <Typography variant="h6">Email</Typography>
+                </Box>
+                <Typography variant="body1" color="text.secondary">
+                  info@eastonboosters.org
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  We typically respond within 24-48 hours
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          <Grid item xs={12} md={6}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
+                  <LocationOn sx={{ mr: 1, color: "primary.main" }} />
+                  <Typography variant="h6">Location</Typography>
+                </Box>
+                <Typography variant="body1" color="text.secondary">
+                  Easton High School
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  319 Morgnec Road
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Easton, CT 06612
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          <Grid item xs={12} md={6}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
+                  <Schedule sx={{ mr: 1, color: "primary.main" }} />
+                  <Typography variant="h6">Office Hours</Typography>
+                </Box>
+                <Typography variant="body2" color="text.secondary">
+                  Monday - Friday: 9:00 AM - 5:00 PM
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Saturday: By appointment only
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Sunday: Closed
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+
+        {/* Contact Form */}
+        <Typography variant="h5" component="h2" gutterBottom sx={{ mt: 4 }}>
+          Send Us a Message
         </Typography>
         <Paper sx={{ p: 3 }}>
           <form onSubmit={handleSubmit}>
@@ -94,6 +197,7 @@ const Contact: React.FC = () => {
               margin="normal"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onFocus={handleFormStart}
               required
               disabled={status === "loading"}
             />
