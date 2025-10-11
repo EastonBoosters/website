@@ -488,6 +488,8 @@ describe("Contact Form Lambda", () => {
       expect(submissionData.message).toBe("This is a test message.");
       expect(submissionData.id).toBeDefined();
       expect(submissionData.createdAt).toBeDefined();
+      expect(submissionData.expiresAt).toBeDefined();
+      expect(typeof submissionData.expiresAt).toBe("number");
 
       // Verify rate limit counter was updated
       const updateCalls = mockSend.mock.calls.filter(call =>

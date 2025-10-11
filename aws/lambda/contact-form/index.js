@@ -186,6 +186,10 @@ exports.handler = async (event) => {
       // Continue if rate limit check fails (fail open)
     }
 
+    // Calculate expiration time (90 days from now) for GDPR compliance
+    const now = new Date();
+    const expiresAt = Math.floor(now.getTime() / 1000) + (90 * 24 * 60 * 60); // Unix timestamp + 90 days
+
     const dynamoParams = {
       TableName: TABLE_NAME,
       Item: {
@@ -194,6 +198,7 @@ exports.handler = async (event) => {
         email: sanitizedEmail,
         message: sanitizedMessage,
         createdAt: new Date().toISOString(),
+        expiresAt: expiresAt,  // TTL attribute for auto-deletion
       },
     };
 
