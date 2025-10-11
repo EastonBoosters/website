@@ -1,6 +1,29 @@
+// Input sanitization helper
+function sanitizeInput(input, maxLength = 1000) {
+  if (!input || typeof input !== 'string') return '';
+  return input
+    .trim()
+    .slice(0, maxLength)
+    .replace(/[\r\n]+/g, ' '); // Replace newlines to prevent injection
+}
+
+// Email validation helper
+function isValidEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email) && email.length <= 254; // RFC 5321
+}
+
 exports.handler = async (event) => {
-  // Log the event for debugging
-  console.log("Event received:", JSON.stringify(event, null, 2));
+  // Log sanitized event (without sensitive body data)
+  const sanitizedEvent = {
+    httpMethod: event.httpMethod,
+    headers: {
+      origin: event.headers?.origin,
+      'content-type': event.headers?.['content-type'],
+    },
+  };
+  console.log("Event received:", JSON.stringify(sanitizedEvent, null, 2));
 
   const { TABLE_NAME, RATE_LIMIT_TABLE_NAME, SES_EMAIL, MONTHLY_EMAIL_LIMIT, RECAPTCHA_SECRET_KEY } = process.env;
 
@@ -69,12 +92,40 @@ exports.handler = async (event) => {
 
     const { name, email, message, recaptchaToken } = data;
 
+    // Validate required fields
     if (!name || !email || !message) {
       return {
         statusCode: 400,
         headers: finalCorsHeaders,
         body: JSON.stringify({
           message: "Missing required fields: name, email, and message.",
+        }),
+      };
+    }
+
+    // Validate email format
+    if (!isValidEmail(email)) {
+      return {
+        statusCode: 400,
+        headers: finalCorsHeaders,
+        body: JSON.stringify({
+          message: "Invalid email format.",
+        }),
+      };
+    }
+
+    // Sanitize inputs
+    const sanitizedName = sanitizeInput(name, 100);
+    const sanitizedEmail = sanitizeInput(email, 254);
+    const sanitizedMessage = sanitizeInput(message, 5000);
+
+    // Check sanitized inputs are not empty
+    if (!sanitizedName || !sanitizedEmail || !sanitizedMessage) {
+      return {
+        statusCode: 400,
+        headers: finalCorsHeaders,
+        body: JSON.stringify({
+          message: "Invalid input data.",
         }),
       };
     }
@@ -139,9 +190,9 @@ exports.handler = async (event) => {
       TableName: TABLE_NAME,
       Item: {
         id: new Date().toISOString(),
-        name,
-        email,
-        message,
+        name: sanitizedName,
+        email: sanitizedEmail,
+        message: sanitizedMessage,
         createdAt: new Date().toISOString(),
       },
     };
@@ -153,7 +204,7 @@ exports.handler = async (event) => {
       Message: {
         Body: {
           Text: {
-            Data: `You have a new contact form submission:\n\nName: ${name}\nEmail: ${email}\nMessage: ${message}`,
+            Data: `You have a new contact form submission:\n\nName: ${sanitizedName}\nEmail: ${sanitizedEmail}\nMessage: ${sanitizedMessage}`,
           },
         },
         Subject: {
@@ -196,28 +247,26 @@ exports.handler = async (event) => {
       };
     } catch (error) {
       console.error("Error processing submission:", error);
+
+      // Only return generic error message (don't expose internal details)
       return {
         statusCode: 500,
         headers: finalCorsHeaders,
         body: JSON.stringify({
           message: "An internal error occurred. Please try again later.",
-          error: error.message,
-          errorType: error.name,
-          debug: process.env.NODE_ENV === "development" ? error.stack : undefined,
         }),
       };
     }
   } catch (topLevelError) {
     // Catch any error that wasn't caught by inner try-catch blocks
     console.error("Top-level error:", topLevelError);
+
+    // Only return generic error message (don't expose internal details)
     return {
       statusCode: 500,
       headers: corsHeaders,
       body: JSON.stringify({
-        message: "Top-level error occurred",
-        error: topLevelError.message,
-        errorType: topLevelError.name,
-        stack: topLevelError.stack,
+        message: "An unexpected error occurred. Please try again later.",
       }),
     };
   }
