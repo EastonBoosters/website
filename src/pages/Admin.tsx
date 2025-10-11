@@ -16,8 +16,13 @@ import {
   Chip,
   TextField,
   InputAdornment,
+  Avatar,
 } from "@mui/material";
 import { Download, Search, Refresh } from "@mui/icons-material";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+
+const GOOGLE_CLIENT_ID = "1016875696163-obcbar4sp22ar4lo0o6a4ejr3cjn18q2.apps.googleusercontent.com";
+const ADMIN_API_URL = "https://kmppiucahe.execute-api.us-east-2.amazonaws.com/prod/admin/submissions";
 
 interface ContactSubmission {
   id: string;
@@ -28,48 +33,60 @@ interface ContactSubmission {
   expiresAt?: number;
 }
 
+interface UserInfo {
+  email: string;
+  name: string;
+  picture: string;
+}
+
 const Admin: React.FC = () => {
-  const [submissions] = useState<ContactSubmission[]>([]);
+  const [submissions, setSubmissions] = useState<ContactSubmission[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [password, setPassword] = useState("");
+  const [idToken, setIdToken] = useState<string | null>(null);
+  const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
 
-  // Simple password protection (for demo - use proper auth in production)
-  const handleLogin = () => {
-    if (password === "EastonBoosters2025!") {
-      setIsAuthenticated(true);
-      setError("");
-      loadSubmissions();
-    } else {
-      setError("Invalid password");
-    }
+  const handleGoogleSuccess = async (credentialResponse: any) => {
+    const token = credentialResponse.credential;
+    setIdToken(token);
+    setError("");
+    await loadSubmissions(token);
   };
 
-  const loadSubmissions = async () => {
+  const handleGoogleError = () => {
+    setError("Google Sign-In failed. Please try again.");
+  };
+
+  const loadSubmissions = async (token?: string) => {
+    const authToken = token || idToken;
+    if (!authToken) {
+      setError("Not authenticated. Please sign in.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      // Note: This requires an additional Lambda function to scan DynamoDB
-      // For now, this is a frontend-only implementation
-      // In production, create a secure API endpoint that requires authentication
+      const response = await fetch(ADMIN_API_URL, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
 
-      setError(
-        "Admin API not yet implemented. This requires a secure Lambda function to query DynamoDB submissions."
-      );
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new Error("Access denied. Only eastonboosters.org accounts are allowed.");
+        }
+        throw new Error(`API error: ${response.status}`);
+      }
 
-      // Example of what the API call would look like:
-      // const response = await fetch('https://api.example.com/admin/submissions', {
-      //   headers: {
-      //     'Authorization': `Bearer ${authToken}`,
-      //   },
-      // });
-      // const data = await response.json();
-      // setSubmissions(data.items);
+      const data = await response.json();
+      setSubmissions(data.submissions || []);
+      setUserInfo(data.user);
     } catch (err) {
-      setError("Failed to load submissions. Please try again.");
+      setError(err instanceof Error ? err.message : "Failed to load submissions. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -119,92 +136,102 @@ const Admin: React.FC = () => {
       sub.message.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  if (!isAuthenticated) {
+  const handleSignOut = () => {
+    setIdToken(null);
+    setUserInfo(null);
+    setSubmissions([]);
+    setError("");
+  };
+
+  if (!idToken) {
     return (
-      <Container maxWidth="sm">
-        <Box sx={{ my: 4 }}>
-          <Typography variant="h4" component="h1" gutterBottom>
-            Admin Login
-          </Typography>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              This page is for authorized administrators only.
+      <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+        <Container maxWidth="sm">
+          <Box sx={{ my: 4 }}>
+            <Typography variant="h4" component="h1" gutterBottom>
+              Admin Login
             </Typography>
-            {error && (
-              <Alert severity="error" sx={{ mb: 2 }}>
-                {error}
-              </Alert>
-            )}
-            <TextField
-              label="Password"
-              type="password"
-              fullWidth
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyPress={(e) => e.key === "Enter" && handleLogin()}
-              sx={{ mb: 2 }}
-            />
-            <Button
-              variant="contained"
-              fullWidth
-              onClick={handleLogin}
-              disabled={!password}
-            >
-              Login
-            </Button>
-          </Paper>
-          <Alert severity="info" sx={{ mt: 2 }}>
-            <Typography variant="body2">
-              <strong>Demo Password:</strong> EastonBoosters2025!
-              <br />
-              <strong>Note:</strong> This is a demonstration. In production, implement proper authentication with AWS Cognito or similar.
-            </Typography>
-          </Alert>
-        </Box>
-      </Container>
+            <Paper sx={{ p: 3 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                This page is for authorized administrators only. Sign in with your @eastonboosters.org Google Workspace account.
+              </Typography>
+              {error && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {error}
+                </Alert>
+              )}
+              <Box sx={{ display: "flex", justifyContent: "center" }}>
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={handleGoogleError}
+                />
+              </Box>
+            </Paper>
+            <Alert severity="info" sx={{ mt: 2 }}>
+              <Typography variant="body2">
+                <strong>Access Restricted:</strong> Only eastonboosters.org Google Workspace accounts can access this page.
+                <br />
+                <strong>Security:</strong> Authentication is handled by Google OAuth 2.0 with server-side token verification.
+              </Typography>
+            </Alert>
+          </Box>
+        </Container>
+      </GoogleOAuthProvider>
     );
   }
 
   return (
-    <Container maxWidth="lg">
-      <Box sx={{ my: 4 }}>
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3 }}>
-          <Typography variant="h4" component="h1">
-            Contact Form Submissions
-          </Typography>
-          <Box>
-            <Button
-              variant="outlined"
-              startIcon={<Refresh />}
-              onClick={loadSubmissions}
-              disabled={loading}
-              sx={{ mr: 1 }}
-            >
-              Refresh
-            </Button>
-            <Button
-              variant="contained"
-              startIcon={<Download />}
-              onClick={exportToCSV}
-              disabled={submissions.length === 0}
-            >
-              Export CSV
-            </Button>
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+      <Container maxWidth="lg">
+        <Box sx={{ my: 4 }}>
+          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3 }}>
+            <Box>
+              <Typography variant="h4" component="h1">
+                Contact Form Submissions
+              </Typography>
+              {userInfo && (
+                <Box sx={{ display: "flex", alignItems: "center", mt: 1 }}>
+                  <Avatar src={userInfo.picture} sx={{ width: 24, height: 24, mr: 1 }} />
+                  <Typography variant="body2" color="text.secondary">
+                    Signed in as {userInfo.email}
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+            <Box>
+              <Button
+                variant="outlined"
+                startIcon={<Refresh />}
+                onClick={() => loadSubmissions()}
+                disabled={loading}
+                sx={{ mr: 1 }}
+              >
+                Refresh
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<Download />}
+                onClick={exportToCSV}
+                disabled={submissions.length === 0}
+                sx={{ mr: 1 }}
+              >
+                Export CSV
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={handleSignOut}
+              >
+                Sign Out
+              </Button>
+            </Box>
           </Box>
-        </Box>
 
-        {error && (
-          <Alert severity="warning" sx={{ mb: 3 }}>
-            {error}
-          </Alert>
-        )}
-
-        <Alert severity="info" sx={{ mb: 3 }}>
-          <Typography variant="body2">
-            <strong>Implementation Note:</strong> This admin dashboard requires a secure backend API to query DynamoDB submissions.
-            See <code>aws/ADMIN_API.md</code> for implementation instructions.
-          </Typography>
-        </Alert>
+          {error && (
+            <Alert severity="warning" sx={{ mb: 3 }}>
+              {error}
+            </Alert>
+          )}
 
         <Paper sx={{ mb: 3, p: 2 }}>
           <TextField
@@ -293,6 +320,7 @@ const Admin: React.FC = () => {
         </Box>
       </Box>
     </Container>
+    </GoogleOAuthProvider>
   );
 };
 
