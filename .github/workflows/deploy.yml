@@ -23,6 +23,12 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
+      - name: Run Lambda Unit Tests
+        run: |
+          cd aws/lambda/contact-form
+          npm install
+          npm test
+
       - name: Configure AWS Credentials (for getting API URL)
         uses: aws-actions/configure-aws-credentials@v1
         with:
@@ -62,3 +68,12 @@ jobs:
           # Force new API Gateway deployment
           API_ID=$(aws cloudformation describe-stacks --stack-name easton-boosters-stack --query 'Stacks[0].Outputs[?OutputKey==`ApiGatewayInvokeURL`].OutputValue' --output text | cut -d'/' -f3 | cut -d'.' -f1)
           aws apigateway create-deployment --rest-api-id $API_ID --stage-name prod --description "Automated deployment"
+
+      - name: Run Integration Tests (Optional)
+        if: ${{ false }}  # Disabled by default - enable by changing to true
+        env:
+          API_GATEWAY_URL: ${{ steps.get-api-url.outputs.api_url }}
+          TABLE_NAME: EastonBoostersContactForm
+        run: |
+          cd aws/lambda/contact-form
+          npm test -- integration.test.js
