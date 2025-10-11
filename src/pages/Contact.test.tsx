@@ -13,6 +13,16 @@ vi.mock('../config/env', () => ({
   validateEnv: vi.fn(() => ({ isValid: true, missingVars: [] })),
 }));
 
+// Mock the analytics module
+vi.mock('../utils/analytics', () => ({
+  analytics: {
+    formStarted: vi.fn(),
+    formSubmitted: vi.fn(),
+    formSuccess: vi.fn(),
+    formError: vi.fn(),
+  },
+}));
+
 // Mock useGoogleReCaptcha
 vi.mock('react-google-recaptcha-v3', async () => {
   const actual = await vi.importActual('react-google-recaptcha-v3');
@@ -386,6 +396,58 @@ describe('Contact Form', () => {
       expect(screen.getByLabelText(/name/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
+    });
+  });
+
+  describe('Contact Information Cards (Priority 5)', () => {
+    it('should render phone information card', () => {
+      renderWithRecaptcha(<Contact />);
+
+      expect(screen.getByRole('heading', { name: /phone/i })).toBeInTheDocument();
+      expect(screen.getByText(/\(555\) 123-4567/i)).toBeInTheDocument();
+      // Note: This text appears in both phone and office hours cards
+      const mondayFridayTexts = screen.getAllByText(/monday - friday: 9:00 am - 5:00 pm/i);
+      expect(mondayFridayTexts.length).toBeGreaterThan(0);
+    });
+
+    it('should render email information card', () => {
+      renderWithRecaptcha(<Contact />);
+
+      expect(screen.getByRole('heading', { name: /email/i })).toBeInTheDocument();
+      expect(screen.getByText(/info@eastonboosters\.org/i)).toBeInTheDocument();
+      expect(screen.getByText(/we typically respond within 24-48 hours/i)).toBeInTheDocument();
+    });
+
+    it('should render location information card', () => {
+      renderWithRecaptcha(<Contact />);
+
+      expect(screen.getByRole('heading', { name: /location/i })).toBeInTheDocument();
+      expect(screen.getByText(/easton high school/i)).toBeInTheDocument();
+      expect(screen.getByText(/319 morgnec road/i)).toBeInTheDocument();
+      expect(screen.getByText(/easton, ct 06612/i)).toBeInTheDocument();
+    });
+
+    it('should render office hours information card', () => {
+      renderWithRecaptcha(<Contact />);
+
+      expect(screen.getByRole('heading', { name: /office hours/i })).toBeInTheDocument();
+      expect(screen.getByText(/saturday: by appointment only/i)).toBeInTheDocument();
+      expect(screen.getByText(/sunday: closed/i)).toBeInTheDocument();
+    });
+
+    it('should render all four contact information cards', () => {
+      renderWithRecaptcha(<Contact />);
+
+      // Verify all four cards are present by checking their headings
+      const phoneHeading = screen.getByRole('heading', { name: /^phone$/i });
+      const emailHeading = screen.getByRole('heading', { name: /^email$/i });
+      const locationHeading = screen.getByRole('heading', { name: /^location$/i });
+      const officeHoursHeading = screen.getByRole('heading', { name: /^office hours$/i });
+
+      expect(phoneHeading).toBeInTheDocument();
+      expect(emailHeading).toBeInTheDocument();
+      expect(locationHeading).toBeInTheDocument();
+      expect(officeHoursHeading).toBeInTheDocument();
     });
   });
 });
