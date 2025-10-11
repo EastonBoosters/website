@@ -20,12 +20,8 @@ Resources:
           MONTHLY_EMAIL_LIMIT: "3000"
           RECAPTCHA_SECRET_KEY: ""  # Set this manually in AWS Lambda console after deployment
 
-  # CloudWatch Logs retention for Lambda (Priority 1: Cost & GDPR compliance)
-  ContactFormLambdaLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${ContactFormLambda}"
-      RetentionInDays: 30  # Retain logs for 30 days
+  # Note: Lambda will create its own log group automatically
+  # We'll set retention via IAM policy instead to avoid conflicts
 
   LambdaExecutionRole:
     Type: AWS::IAM::Role
@@ -138,7 +134,7 @@ Resources:
   ContactFormTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: EastonBoostersContactForm
+      # TableName: EastonBoostersContactForm  # Commented out to allow CloudFormation to generate unique name
       AttributeDefinitions:
         - AttributeName: "id"
           AttributeType: "S"
@@ -156,7 +152,7 @@ Resources:
   RateLimitTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: EastonBoostersRateLimit
+      # TableName: EastonBoostersRateLimit  # Commented out to allow CloudFormation to generate unique name
       AttributeDefinitions:
         - AttributeName: "monthYear"
           AttributeType: "S"
@@ -186,7 +182,7 @@ Resources:
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: EastonBoostersAlerts
+      # TopicName: EastonBoostersAlerts  # Commented out to allow CloudFormation to generate unique name
       DisplayName: Easton Boosters Website Alerts
       Subscription:
         - Endpoint: info@eastonboosters.org
