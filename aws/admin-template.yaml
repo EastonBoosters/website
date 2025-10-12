@@ -287,6 +287,14 @@ Resources:
       ParentId: !Ref AdminContentResource
       PathPart: about
 
+  # Public Photos resource (no auth required)
+  PublicPhotosResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !GetAtt AdminApiGateway.RootResourceId
+      PathPart: photos
+
   # API Methods
   PhotosUploadMethod:
     Type: AWS::ApiGateway::Method
@@ -359,6 +367,19 @@ Resources:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
         Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ContentManagementLambda.Arn}/invocations"
+
+  # Public Photos GET Method (no auth)
+  PublicPhotosGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PublicPhotosResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
 
   # OPTIONS methods for CORS
   PhotosUploadOptionsMethod:
@@ -545,6 +566,36 @@ Resources:
           ResponseModels:
             application/json: "Empty"
 
+  # Public Photos OPTIONS Method (no auth, open CORS)
+  PublicPhotosOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref PublicPhotosResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          ResponseModels:
+            application/json: "Empty"
+
   # Lambda Permissions
   PhotoManagementLambdaPermission:
     Type: AWS::Lambda::Permission
@@ -578,10 +629,12 @@ Resources:
       - AdminContentAboutPutMethod
       - ContentAboutOptionsMethod
       - AdminContentAboutOptionsMethod
+      - PublicPhotosGetMethod
+      - PublicPhotosOptionsMethod
     Properties:
       RestApiId: !Ref AdminApiGateway
       StageName: prod
-      Description: "Admin API deployment"
+      Description: "Admin API deployment with public photos endpoint"
 
 Outputs:
   AdminApiURL:

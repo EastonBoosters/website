@@ -16,7 +16,7 @@ import {
 } from "@mui/material";
 import { Close, NavigateBefore, NavigateNext } from "@mui/icons-material";
 
-const PHOTOS_API = "https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/admin/photos";
+const PHOTOS_API = "https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/photos";
 
 interface Photo {
   photoId: string;
@@ -49,7 +49,14 @@ const Photos: React.FC = () => {
       }
 
       const data = await response.json();
-      setPhotos(data.photos || []);
+      // Map 'id' from backend to 'photoId' for frontend, and 'cloudFrontUrl' to 'url'
+      const mappedPhotos = (data.photos || []).map((photo: any) => ({
+        photoId: photo.id,
+        fileName: photo.fileName,
+        uploadedAt: photo.uploadedAt,
+        url: photo.cloudFrontUrl,
+      }));
+      setPhotos(mappedPhotos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load photos. Please try again later.");
     } finally {
