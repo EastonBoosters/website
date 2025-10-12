@@ -181,7 +181,7 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         throw new Error(errorData.error || `Failed to get upload URL: ${uploadResponse.status}`);
       }
 
-      const { uploadUrl, photoId } = await uploadResponse.json();
+      const { uploadUrl, photoId, key } = await uploadResponse.json();
       setUploadProgress(50);
 
       // Upload to S3
@@ -208,14 +208,15 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         },
         body: JSON.stringify({
           photoId,
+          key,  // Add the key field
           fileName: file.name,
           fileSize: resizedBlob.size,
-          contentType: file.type,
         }),
       });
 
       if (!confirmResponse.ok) {
-        throw new Error(`Failed to confirm upload: ${confirmResponse.status}`);
+        const errorData = await confirmResponse.json().catch(() => ({ error: "Unknown error" }));
+        throw new Error(errorData.error || `Failed to confirm upload: ${confirmResponse.status}`);
       }
 
       setUploadProgress(100);
