@@ -48,7 +48,7 @@ const About: React.FC = () => {
       }
 
       const data = await response.json();
-      setContent(data);
+      setContent(data.content || data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load content. Please try again later.");
       // Set default content on error

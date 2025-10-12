@@ -1,9 +1,9 @@
-const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
-const { DynamoDBDocumentClient, PutCommand, ScanCommand, DeleteCommand } = require("@aws-sdk/lib-dynamodb");
-const { S3Client, PutObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
-const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
-const { OAuth2Client } = require("google-auth-library");
-const crypto = require("crypto");
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, ScanCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { OAuth2Client } from "google-auth-library";
+import crypto from "crypto";
 
 const dynamoClient = new DynamoDBClient({});
 const dynamoDb = DynamoDBDocumentClient.from(dynamoClient);
@@ -180,7 +180,7 @@ async function deletePhoto(photoId, user) {
 /**
  * Lambda handler
  */
-exports.handler = async (event) => {
+export const handler = async (event) => {
   console.log("Event:", JSON.stringify(event, null, 2));
 
   // Handle OPTIONS for CORS
