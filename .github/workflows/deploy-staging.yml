@@ -1,0 +1,154 @@
+# .github/workflows/deploy-staging.yml
+name: Deploy to Staging
+
+on:
+  push:
+    branches:
+      - develop
+      - staging
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:  # Allow manual triggers
+
+jobs:
+  build-and-deploy-staging:
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.eastonboosters.org
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Run Unit Tests
+        run: |
+          cd aws/lambda/contact-form
+          npm install
+          npm test
+
+      - name: Run E2E Tests
+        run: |
+          npm run test:e2e:chromium
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+
+      - name: Deploy AWS Resources to Staging
+        run: |
+          # Deploy contact form Lambda
+          cd aws/lambda/contact-form
+          zip ../../../contact-form.zip index.js
+          cd ../../..
+          aws s3 cp contact-form.zip s3://eastonboosters-website/staging/
+
+          # Deploy staging stack
+          aws cloudformation deploy \
+            --template-file aws/template-staging.yaml \
+            --stack-name easton-boosters-staging \
+            --capabilities CAPABILITY_IAM \
+            --parameter-overrides Environment=staging
+
+          # Deploy admin stack (photo management and content management)
+          cd aws/lambda/photo-management
+          npm install
+          zip -r ../../../photo-management.zip . -x "*.git*"
+          cd ../content-management
+          npm install
+          zip -r ../../../content-management.zip . -x "*.git*"
+          cd ../../..
+          aws s3 cp photo-management.zip s3://eastonboosters-website/staging/
+          aws s3 cp content-management.zip s3://eastonboosters-website/staging/
+
+          # Deploy staging admin stack
+          aws cloudformation deploy \
+            --template-file aws/admin-template-staging.yaml \
+            --stack-name easton-boosters-admin-staging \
+            --capabilities CAPABILITY_IAM
+
+      - name: Get Staging API Gateway URL
+        id: get-api-url
+        run: |
+          API_URL=$(aws cloudformation describe-stacks --stack-name easton-boosters-staging --query 'Stacks[0].Outputs[?OutputKey==`ApiGatewayInvokeURL`].OutputValue' --output text)
+          echo "api_url=$API_URL" >> $GITHUB_OUTPUT
+          echo "Staging API URL: $API_URL"
+
+      - name: Build Frontend for Staging
+        env:
+          VITE_API_GATEWAY_URL: ${{ steps.get-api-url.outputs.api_url }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY_STAGING }}
+          VITE_ENVIRONMENT: staging
+        run: npm run build
+
+      - name: Deploy to Staging Branch
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: staging-deploy
+          force_orphan: true
+          keep_files: false
+
+      - name: Run Integration Tests Against Staging
+        env:
+          API_GATEWAY_URL: ${{ steps.get-api-url.outputs.api_url }}
+          TABLE_NAME: EastonBoostersContactForm-Staging
+        run: |
+          cd aws/lambda/contact-form
+          npm test -- integration.test.js
+
+      - name: Run E2E Tests Against Staging
+        env:
+          TEST_BASE_URL: https://staging.eastonboosters.org
+        run: |
+          npm run test:e2e
+
+      - name: Comment PR with Staging URL
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const comment = `## =€ Staging Deployment Complete
+
+            Your changes have been deployed to staging:
+            - **Frontend**: https://staging.eastonboosters.org
+            - **API**: ${{ steps.get-api-url.outputs.api_url }}
+
+            ### Test Results
+            -  Unit tests passed
+            -  Integration tests passed
+            -  E2E tests passed
+
+            Please review the staging site before merging to production.`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
