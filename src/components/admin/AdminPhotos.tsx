@@ -73,7 +73,17 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
       }
 
       const data = await response.json();
-      setPhotos(data.photos || []);
+      // Map 'id' from backend to 'photoId' for frontend, and 'cloudFrontUrl' to 'url'
+      const mappedPhotos = (data.photos || []).map((photo: any) => ({
+        photoId: photo.id,
+        fileName: photo.fileName,
+        uploadedAt: photo.uploadedAt,
+        uploadedBy: photo.uploadedBy,
+        fileSize: photo.fileSize,
+        contentType: photo.contentType || 'image/jpeg',
+        url: photo.cloudFrontUrl,
+      }));
+      setPhotos(mappedPhotos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load photos. Please try again.");
     } finally {
