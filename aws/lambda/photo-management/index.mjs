@@ -1,5 +1,5 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand, ScanCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, ScanCommand, DeleteCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { OAuth2Client } from "google-auth-library";
@@ -111,7 +111,7 @@ async function generateUploadUrl(fileName, fileType, user) {
 /**
  * Save photo metadata to DynamoDB
  */
-async function savePhotoMetadata(photoId, key, fileName, fileSize, user) {
+async function savePhotoMetadata(photoId, key, fileName, fileSize, user, category = 'uncategorized', album = 'default') {
   const now = new Date().toISOString();
 
   const item = {
@@ -121,6 +121,8 @@ async function savePhotoMetadata(photoId, key, fileName, fileSize, user) {
     fileSize: fileSize,
     uploadedBy: user.email,
     uploadedAt: now,
+    category: category || 'uncategorized',
+    album: album || 'default',
     cloudFrontUrl: `https://${CLOUDFRONT_DOMAIN}/${key}`,
   };
 
@@ -146,6 +148,58 @@ async function listPhotos() {
   });
 
   return photos;
+}
+
+/**
+ * List photos by category
+ */
+async function listPhotosByCategory(category) {
+  const result = await dynamoDb.send(new QueryCommand({
+    TableName: PHOTOS_TABLE,
+    IndexName: 'category-uploadedAt-index',
+    KeyConditionExpression: 'category = :category',
+    ExpressionAttributeValues: {
+      ':category': category,
+    },
+    ScanIndexForward: false, // Sort by uploadedAt descending (most recent first)
+  }));
+
+  return result.Items || [];
+}
+
+/**
+ * List photos by album
+ */
+async function listPhotosByAlbum(album) {
+  const result = await dynamoDb.send(new QueryCommand({
+    TableName: PHOTOS_TABLE,
+    IndexName: 'album-uploadedAt-index',
+    KeyConditionExpression: 'album = :album',
+    ExpressionAttributeValues: {
+      ':album': album,
+    },
+    ScanIndexForward: false, // Sort by uploadedAt descending (most recent first)
+  }));
+
+  return result.Items || [];
+}
+
+/**
+ * Get all unique categories
+ */
+async function getCategories() {
+  const photos = await listPhotos();
+  const categories = [...new Set(photos.map(p => p.category || 'uncategorized'))];
+  return categories.sort();
+}
+
+/**
+ * Get all unique albums
+ */
+async function getAlbums() {
+  const photos = await listPhotos();
+  const albums = [...new Set(photos.map(p => p.album || 'default'))];
+  return albums.sort();
 }
 
 /**
@@ -199,7 +253,18 @@ export const handler = async (event) => {
 
     // Public endpoint: GET /photos (no auth required)
     if (method === "GET" && (path === "/photos" || path === "/prod/photos")) {
-      const photos = await listPhotos();
+      const queryParams = event.queryStringParameters || {};
+      const { category, album } = queryParams;
+
+      let photos;
+      if (category) {
+        photos = await listPhotosByCategory(category);
+      } else if (album) {
+        photos = await listPhotosByAlbum(album);
+      } else {
+        photos = await listPhotos();
+      }
+
       return {
         statusCode: 200,
         headers: {
@@ -208,6 +273,34 @@ export const handler = async (event) => {
           "Access-Control-Allow-Methods": "GET,OPTIONS",
         },
         body: JSON.stringify({ photos }),
+      };
+    }
+
+    // Public endpoint: GET /categories (no auth required)
+    if (method === "GET" && (path === "/categories" || path === "/prod/categories")) {
+      const categories = await getCategories();
+      return {
+        statusCode: 200,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Methods": "GET,OPTIONS",
+        },
+        body: JSON.stringify({ categories }),
+      };
+    }
+
+    // Public endpoint: GET /albums (no auth required)
+    if (method === "GET" && (path === "/albums" || path === "/prod/albums")) {
+      const albums = await getAlbums();
+      return {
+        statusCode: 200,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Methods": "GET,OPTIONS",
+        },
+        body: JSON.stringify({ albums }),
       };
     }
 
@@ -268,7 +361,7 @@ export const handler = async (event) => {
     // POST /admin/photos/confirm - Save metadata after upload
     if (method === "POST" && path.includes("/confirm")) {
       const body = JSON.parse(event.body || "{}");
-      const { photoId, key, fileName, fileSize } = body;
+      const { photoId, key, fileName, fileSize, category, album } = body;
 
       if (!photoId || !key || !fileName) {
         return {
@@ -278,7 +371,7 @@ export const handler = async (event) => {
         };
       }
 
-      const photo = await savePhotoMetadata(photoId, key, fileName, fileSize, user);
+      const photo = await savePhotoMetadata(photoId, key, fileName, fileSize, user, category, album);
 
       return {
         statusCode: 200,
@@ -287,9 +380,19 @@ export const handler = async (event) => {
       };
     }
 
-    // GET /admin/photos OR /photos - List all photos
+    // GET /admin/photos OR /photos - List all photos (with optional filtering)
     if (method === "GET") {
-      const photos = await listPhotos();
+      const queryParams = event.queryStringParameters || {};
+      const { category, album } = queryParams;
+
+      let photos;
+      if (category) {
+        photos = await listPhotosByCategory(category);
+      } else if (album) {
+        photos = await listPhotosByAlbum(album);
+      } else {
+        photos = await listPhotos();
+      }
 
       return {
         statusCode: 200,

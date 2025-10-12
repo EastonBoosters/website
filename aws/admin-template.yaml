@@ -100,9 +100,32 @@ Resources:
       AttributeDefinitions:
         - AttributeName: "id"
           AttributeType: "S"
+        - AttributeName: "category"
+          AttributeType: "S"
+        - AttributeName: "album"
+          AttributeType: "S"
+        - AttributeName: "uploadedAt"
+          AttributeType: "S"
       KeySchema:
         - AttributeName: "id"
           KeyType: "HASH"
+      GlobalSecondaryIndexes:
+        - IndexName: "category-uploadedAt-index"
+          KeySchema:
+            - AttributeName: "category"
+              KeyType: "HASH"
+            - AttributeName: "uploadedAt"
+              KeyType: "RANGE"
+          Projection:
+            ProjectionType: "ALL"
+        - IndexName: "album-uploadedAt-index"
+          KeySchema:
+            - AttributeName: "album"
+              KeyType: "HASH"
+            - AttributeName: "uploadedAt"
+              KeyType: "RANGE"
+          Projection:
+            ProjectionType: "ALL"
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -163,8 +186,11 @@ Resources:
                 Action:
                   - dynamodb:PutItem
                   - dynamodb:Scan
+                  - dynamodb:Query
                   - dynamodb:DeleteItem
-                Resource: !GetAtt PhotosTable.Arn
+                Resource:
+                  - !GetAtt PhotosTable.Arn
+                  - !Sub "${PhotosTable.Arn}/index/*"
               - Effect: Allow
                 Action:
                   - s3:PutObject
