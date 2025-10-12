@@ -8,17 +8,19 @@ This document outlines the testing strategy for the Easton Boosters website, wit
 2. [Test Types](#test-types)
 3. [Unit Tests](#unit-tests)
 4. [Integration Tests](#integration-tests)
-5. [Running Tests](#running-tests)
-6. [CI/CD Integration](#cicd-integration)
-7. [Test Coverage](#test-coverage)
-8. [Future Improvements](#future-improvements)
+5. [E2E Tests](#e2e-tests)
+6. [Running Tests](#running-tests)
+7. [CI/CD Integration](#cicd-integration)
+8. [Test Coverage](#test-coverage)
+9. [Future Improvements](#future-improvements)
 
 ## Overview
 
-The testing infrastructure consists of two primary layers:
+The testing infrastructure consists of three primary layers:
 
 - **Unit Tests**: Test individual Lambda functions in isolation with mocked AWS services
 - **Integration Tests**: Test the full contact form flow against deployed AWS infrastructure
+- **E2E Tests**: Test complete user workflows in real browsers using Playwright
 
 All tests are automated through GitHub Actions to ensure code quality before deployment.
 
@@ -65,6 +67,33 @@ All tests are automated through GitHub Actions to ensure code quality before dep
 - DynamoDB table access for cleanup
 
 **Note**: Integration tests are currently disabled in CI/CD to avoid unnecessary API calls and email sends. They can be enabled manually by setting the GitHub Actions conditional to `true` in `.github/workflows/deploy.yml`.
+
+### E2E Tests
+
+**Location**: `tests/e2e/`
+
+**Purpose**: Verify end-to-end user workflows in real browsers
+
+**Coverage Areas**:
+- Public photos gallery (loading, display, lightbox, mobile responsiveness)
+- Contact form submission (validation, submission, success/error states)
+- About page content (loading, board members, API integration)
+- Cross-browser compatibility (Chromium, Firefox, WebKit)
+- Mobile device testing (iPhone, Android)
+- Accessibility (keyboard navigation, alt text, ARIA attributes)
+
+**Technology Stack**:
+- Playwright (browser automation)
+- TypeScript (type safety)
+- Page Object Model (maintainable test structure)
+
+**Test Files**:
+- `tests/e2e/photos-public.spec.ts` - Public photo gallery tests
+- `tests/e2e/contact-form.spec.ts` - Contact form tests
+- `tests/e2e/about-page.spec.ts` - About page tests
+- `tests/e2e/utils/test-helpers.ts` - Reusable test utilities
+
+**Test Count**: 40+ tests covering all major user workflows
 
 ## Unit Tests
 
@@ -185,6 +214,192 @@ Integration tests should be run against a staging environment when available. Ru
 - Rate limit consumption
 - Production data pollution
 
+## E2E Tests
+
+### Running E2E Tests Locally
+
+```bash
+# Run all E2E tests against production
+npm run test:e2e
+
+# Run tests in headed mode (see browser)
+npm run test:e2e:headed
+
+# Run tests in UI mode (interactive debugging)
+npm run test:e2e:ui
+
+# Run tests in debug mode
+npm run test:e2e:debug
+
+# Run tests for specific browser
+npm run test:e2e:chromium
+npm run test:e2e:firefox
+npm run test:e2e:webkit
+
+# Run mobile tests only
+npm run test:e2e:mobile
+
+# View test report
+npm run test:e2e:report
+```
+
+### Running Against Different Environments
+
+Edit `.env.test` to change the target environment:
+
+```bash
+# Test against production (default)
+TEST_BASE_URL=https://eastonboosters.org
+
+# Test against local development
+TEST_BASE_URL=http://localhost:5173
+
+# Test against staging (when available)
+TEST_BASE_URL=https://staging.eastonboosters.org
+```
+
+### Test Structure
+
+E2E tests use the Page Object Model pattern for maintainability:
+
+```typescript
+// Page Object
+class PhotosPage {
+  constructor(private page: Page) {}
+
+  async goto() {
+    await this.page.goto('/photos');
+  }
+
+  async getPhotoCount(): Promise<number> {
+    const photos = this.page.locator('[data-testid="photo-item"]');
+    return await photos.count();
+  }
+}
+
+// Test
+test('should display photos', async ({ page }) => {
+  const photosPage = new PhotosPage(page);
+  await photosPage.goto();
+  const count = await photosPage.getPhotoCount();
+  expect(count).toBeGreaterThan(0);
+});
+```
+
+### Key Test Examples
+
+#### Photos Gallery Test
+
+```typescript
+test('should open photo lightbox on click', async ({ page }) => {
+  await photosPage.goto();
+  await photosPage.waitForPhotosToLoad();
+
+  // Click the first photo
+  await photosPage.clickPhoto(0);
+
+  // Verify lightbox is open
+  const isLightboxOpen = await photosPage.isLightboxOpen();
+  expect(isLightboxOpen).toBeTruthy();
+});
+```
+
+#### Contact Form Test
+
+```typescript
+test('should successfully submit valid contact form', async ({ page }) => {
+  await contactPage.goto();
+
+  // Generate test data
+  const formData = generateContactFormData();
+
+  // Fill and submit form
+  await contactPage.fillForm(formData);
+  await contactPage.submitForm();
+
+  // Check for success message
+  const isSuccess = await contactPage.isSuccessMessageVisible();
+  expect(isSuccess).toBeTruthy();
+});
+```
+
+#### Accessibility Test
+
+```typescript
+test('should be keyboard navigable', async ({ page }) => {
+  const photosPage = new PhotosPage(page);
+  await photosPage.goto();
+  await photosPage.waitForPhotosToLoad();
+
+  // Press Tab to focus first photo
+  await page.keyboard.press('Tab');
+
+  // Verify first photo is focused
+  const firstPhoto = page.locator('[data-testid="photo-item"]').first();
+  const isFocused = await firstPhoto.evaluate((el) =>
+    el === document.activeElement || el.contains(document.activeElement)
+  );
+
+  expect(isFocused).toBeTruthy();
+});
+```
+
+### Debugging E2E Tests
+
+1. **Use headed mode**: See the browser as tests run
+   ```bash
+   npm run test:e2e:headed
+   ```
+
+2. **Use UI mode**: Interactive debugging with time travel
+   ```bash
+   npm run test:e2e:ui
+   ```
+
+3. **Use debug mode**: Step through tests with browser DevTools
+   ```bash
+   npm run test:e2e:debug
+   ```
+
+4. **View test reports**: See detailed test results with screenshots
+   ```bash
+   npm run test:e2e:report
+   ```
+
+5. **Add console logs**: Use `console.log()` in tests to debug
+   ```typescript
+   console.log('Current URL:', await page.url());
+   ```
+
+### Test Data Management
+
+E2E tests use helper functions to generate test data:
+
+```typescript
+// Generate unique test data
+const formData = generateContactFormData();
+// Returns: { name, email, subject, message } with timestamps
+```
+
+### Error Handling
+
+E2E tests include error scenarios:
+
+- API failures (500 errors)
+- Network timeouts
+- Invalid form submissions
+- Empty states
+- Malformed JSON responses
+
+### Cross-Browser Testing
+
+Tests run on multiple browsers and devices:
+
+- Desktop: Chromium, Firefox, WebKit
+- Mobile: iPhone 12, Pixel 5
+
+Configure in `playwright.config.ts`.
+
 ## Running Tests
 
 ### Local Development
@@ -279,16 +494,18 @@ This will generate a coverage report showing:
    - Test Contact form component
    - Test reCAPTCHA integration
    - Test form validation logic
+   - Test admin dashboard components
 
-2. **E2E Tests**
-   - Use Playwright or Cypress
-   - Test full user flow from frontend to backend
-   - Test visual regression
+2. **Visual Regression Tests**
+   - Add screenshot comparison tests
+   - Detect unintended UI changes
+   - Test across different viewports
 
 3. **Performance Tests**
-   - Load testing for Lambda
+   - Load testing for Lambda functions
    - API Gateway throughput tests
    - DynamoDB query performance
+   - Frontend performance metrics (Lighthouse)
 
 ### Long-term
 
