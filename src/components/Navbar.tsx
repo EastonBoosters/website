@@ -80,9 +80,8 @@ const Navbar: React.FC = () => {
 
   return (
     <>
-      <Box sx={{ pt: 1, pb: 0, backgroundColor: 'background.default' }}>
-        <AppBar position="static" sx={{ mx: 1 }}>
-          <Toolbar>
+      <AppBar position="static">
+        <Toolbar>
           <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1 }}>
             <Link to="/" style={{ textDecoration: "none", color: "inherit", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <img
@@ -131,7 +130,6 @@ const Navbar: React.FC = () => {
           )}
         </Toolbar>
       </AppBar>
-      </Box>
       <nav>
         <Drawer
           variant="temporary"
