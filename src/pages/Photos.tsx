@@ -30,6 +30,12 @@ interface Photo {
   url: string;
   category?: string;
   album?: string;
+  caption?: string;
+  location?: string;
+  photographer?: string;
+  dateTaken?: string;
+  description?: string;
+  showMetadata?: boolean;
 }
 
 const Photos: React.FC = () => {
@@ -84,6 +90,12 @@ const Photos: React.FC = () => {
         url: photo.cloudFrontUrl,
         category: photo.category || 'uncategorized',
         album: photo.album || 'default',
+        caption: photo.caption,
+        location: photo.location,
+        photographer: photo.photographer,
+        dateTaken: photo.dateTaken,
+        description: photo.description,
+        showMetadata: photo.showMetadata !== false, // Default to true
       }));
       setPhotos(mappedPhotos);
     } catch (err) {
@@ -320,12 +332,12 @@ const Photos: React.FC = () => {
                 </IconButton>
               )}
 
+              {/* Photo counter */}
               <Box
                 sx={{
                   position: "absolute",
                   bottom: 16,
-                  left: "50%",
-                  transform: "translateX(-50%)",
+                  left: 16,
                   bgcolor: "rgba(0, 0, 0, 0.7)",
                   color: "white",
                   px: 2,
@@ -337,6 +349,50 @@ const Photos: React.FC = () => {
                   {selectedPhotoIndex + 1} / {photos.length}
                 </Typography>
               </Box>
+
+              {/* Metadata display */}
+              {photos[selectedPhotoIndex].showMetadata &&
+               (photos[selectedPhotoIndex].caption ||
+                photos[selectedPhotoIndex].location ||
+                photos[selectedPhotoIndex].photographer ||
+                photos[selectedPhotoIndex].dateTaken) && (
+                <Box
+                  sx={{
+                    position: "absolute",
+                    bottom: 16,
+                    right: 16,
+                    maxWidth: "400px",
+                    bgcolor: "rgba(0, 0, 0, 0.8)",
+                    color: "white",
+                    px: 2,
+                    py: 1.5,
+                    borderRadius: 1,
+                    maxHeight: "200px",
+                    overflowY: "auto",
+                  }}
+                >
+                  {photos[selectedPhotoIndex].caption && (
+                    <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 1 }}>
+                      {photos[selectedPhotoIndex].caption}
+                    </Typography>
+                  )}
+                  {photos[selectedPhotoIndex].photographer && (
+                    <Typography variant="caption" display="block">
+                      Photo by: {photos[selectedPhotoIndex].photographer}
+                    </Typography>
+                  )}
+                  {photos[selectedPhotoIndex].location && (
+                    <Typography variant="caption" display="block">
+                      📍 {photos[selectedPhotoIndex].location}
+                    </Typography>
+                  )}
+                  {photos[selectedPhotoIndex].dateTaken && (
+                    <Typography variant="caption" display="block">
+                      📅 {new Date(photos[selectedPhotoIndex].dateTaken).toLocaleDateString()}
+                    </Typography>
+                  )}
+                </Box>
+              )}
             </>
           )}
         </DialogContent>

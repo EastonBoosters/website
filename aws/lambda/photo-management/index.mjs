@@ -130,6 +130,7 @@ async function savePhotoMetadata(photoId, key, fileName, fileSize, user, categor
     photographer: metadata.photographer || null,
     caption: metadata.caption || null,
     description: metadata.description || null,
+    showMetadata: metadata.showMetadata !== false, // Default to true
   };
 
   await dynamoDb.send(new PutCommand({
@@ -413,6 +414,64 @@ export const handler = async (event) => {
         statusCode: 200,
         headers: corsHeaders,
         body: JSON.stringify({ photos }),
+      };
+    }
+
+    // PUT /admin/photos/{photoId} - Update photo metadata
+    if (method === "PUT") {
+      const photoId = event.pathParameters?.photoId;
+      const body = JSON.parse(event.body || "{}");
+      const { metadata } = body;
+
+      if (!photoId) {
+        return {
+          statusCode: 400,
+          headers: corsHeaders,
+          body: JSON.stringify({ error: "photoId is required" }),
+        };
+      }
+
+      // Validate caption length if provided
+      if (metadata?.caption && metadata.caption.length > 500) {
+        return {
+          statusCode: 400,
+          headers: corsHeaders,
+          body: JSON.stringify({ error: "Caption must be 500 characters or less" }),
+        };
+      }
+
+      // Get existing photo
+      const photos = await listPhotos();
+      const existingPhoto = photos.find(p => p.id === photoId);
+
+      if (!existingPhoto) {
+        return {
+          statusCode: 404,
+          headers: corsHeaders,
+          body: JSON.stringify({ error: "Photo not found" }),
+        };
+      }
+
+      // Update photo metadata
+      const updatedPhoto = {
+        ...existingPhoto,
+        dateTaken: metadata?.dateTaken !== undefined ? metadata.dateTaken : existingPhoto.dateTaken,
+        location: metadata?.location !== undefined ? metadata.location : existingPhoto.location,
+        photographer: metadata?.photographer !== undefined ? metadata.photographer : existingPhoto.photographer,
+        caption: metadata?.caption !== undefined ? metadata.caption : existingPhoto.caption,
+        description: metadata?.description !== undefined ? metadata.description : existingPhoto.description,
+        showMetadata: metadata?.showMetadata !== undefined ? metadata.showMetadata : existingPhoto.showMetadata,
+      };
+
+      await dynamoDb.send(new PutCommand({
+        TableName: PHOTOS_TABLE,
+        Item: updatedPhoto,
+      }));
+
+      return {
+        statusCode: 200,
+        headers: corsHeaders,
+        body: JSON.stringify({ success: true, photo: updatedPhoto }),
       };
     }
 

@@ -27,6 +27,7 @@ import {
   CloudUpload,
   Delete,
   Refresh,
+  Edit,
 } from "@mui/icons-material";
 
 const ADMIN_PHOTOS_API = "https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/admin/photos";
@@ -46,6 +47,7 @@ interface Photo {
   photographer?: string;
   dateTaken?: string;
   description?: string;
+  showMetadata?: boolean;
 }
 
 interface Props {
@@ -76,6 +78,16 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
     photographer: "",
     dateTaken: "",
     description: "",
+  });
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [photoToEdit, setPhotoToEdit] = useState<Photo | null>(null);
+  const [editMetadata, setEditMetadata] = useState({
+    caption: "",
+    location: "",
+    photographer: "",
+    dateTaken: "",
+    description: "",
+    showMetadata: true,
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -134,6 +146,7 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         photographer: photo.photographer,
         dateTaken: photo.dateTaken,
         description: photo.description,
+        showMetadata: photo.showMetadata !== false,
       }));
       setPhotos(mappedPhotos);
     } catch (err) {
@@ -344,6 +357,51 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
+    }
+  };
+
+  const handleEditClick = (photo: Photo) => {
+    setPhotoToEdit(photo);
+    setEditMetadata({
+      caption: photo.caption || "",
+      location: photo.location || "",
+      photographer: photo.photographer || "",
+      dateTaken: photo.dateTaken || "",
+      description: photo.description || "",
+      showMetadata: photo.showMetadata !== false,
+    });
+    setEditDialogOpen(true);
+  };
+
+  const handleEditSave = async () => {
+    if (!photoToEdit) return;
+
+    setError("");
+
+    try {
+      const response = await fetch(`${ADMIN_PHOTOS_API}/${photoToEdit.photoId}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          metadata: editMetadata,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
+        throw new Error(errorData.error || `Failed to update photo: ${response.status}`);
+      }
+
+      // Reload photos to get updated data
+      await loadPhotos();
+      setEditDialogOpen(false);
+      setPhotoToEdit(null);
+      setSelectedPhoto(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update photo. Please try again.");
     }
   };
 
@@ -580,6 +638,13 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setSelectedPhoto(null)}>Close</Button>
+              <Button
+                onClick={() => handleEditClick(selectedPhoto)}
+                variant="contained"
+                startIcon={<Edit />}
+              >
+                Edit Metadata
+              </Button>
             </DialogActions>
           </>
         )}
@@ -762,6 +827,92 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
           <Button onClick={handleDeleteConfirm} color="error" variant="contained">
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Edit Metadata Dialog */}
+      <Dialog
+        open={editDialogOpen}
+        onClose={() => setEditDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Edit Photo Metadata</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 2 }}>
+            <TextField
+              fullWidth
+              label="Caption"
+              value={editMetadata.caption}
+              onChange={(e) => setEditMetadata({ ...editMetadata, caption: e.target.value })}
+              multiline
+              rows={2}
+              helperText={`${editMetadata.caption.length}/500 characters`}
+              inputProps={{ maxLength: 500 }}
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Location"
+              value={editMetadata.location}
+              onChange={(e) => setEditMetadata({ ...editMetadata, location: e.target.value })}
+              placeholder="e.g., Easton High School Stadium"
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Photographer"
+              value={editMetadata.photographer}
+              onChange={(e) => setEditMetadata({ ...editMetadata, photographer: e.target.value })}
+              placeholder="e.g., John Doe"
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Date Taken"
+              type="date"
+              value={editMetadata.dateTaken}
+              onChange={(e) => setEditMetadata({ ...editMetadata, dateTaken: e.target.value })}
+              InputLabelProps={{ shrink: true }}
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Description"
+              value={editMetadata.description}
+              onChange={(e) => setEditMetadata({ ...editMetadata, description: e.target.value })}
+              multiline
+              rows={3}
+              placeholder="Additional details about the photo"
+              sx={{ mb: 2 }}
+            />
+
+            <FormControl fullWidth sx={{ mb: 2 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <input
+                  type="checkbox"
+                  checked={editMetadata.showMetadata}
+                  onChange={(e) => setEditMetadata({ ...editMetadata, showMetadata: e.target.checked })}
+                  id="showMetadata"
+                />
+                <label htmlFor="showMetadata" style={{ cursor: "pointer" }}>
+                  <Typography variant="body2">
+                    Display metadata in public gallery
+                  </Typography>
+                </label>
+              </Box>
+            </FormControl>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditDialogOpen(false)}>Cancel</Button>
+          <Button onClick={handleEditSave} variant="contained" color="primary">
+            Save Changes
           </Button>
         </DialogActions>
       </Dialog>
