@@ -118,14 +118,15 @@ Resources:
               KeyType: "RANGE"
           Projection:
             ProjectionType: "ALL"
-        - IndexName: "album-uploadedAt-index"
-          KeySchema:
-            - AttributeName: "album"
-              KeyType: "HASH"
-            - AttributeName: "uploadedAt"
-              KeyType: "RANGE"
-          Projection:
-            ProjectionType: "ALL"
+        # Album GSI will be added in a separate deployment (DynamoDB allows only 1 GSI creation at a time)
+        # - IndexName: "album-uploadedAt-index"
+        #   KeySchema:
+        #     - AttributeName: "album"
+        #       KeyType: "HASH"
+        #     - AttributeName: "uploadedAt"
+        #       KeyType: "RANGE"
+        #   Projection:
+        #     ProjectionType: "ALL"
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
