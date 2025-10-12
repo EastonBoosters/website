@@ -111,7 +111,7 @@ async function generateUploadUrl(fileName, fileType, user) {
 /**
  * Save photo metadata to DynamoDB
  */
-async function savePhotoMetadata(photoId, key, fileName, fileSize, user, category = 'uncategorized', album = 'default') {
+async function savePhotoMetadata(photoId, key, fileName, fileSize, user, category = 'uncategorized', album = 'default', metadata = {}) {
   const now = new Date().toISOString();
 
   const item = {
@@ -124,6 +124,12 @@ async function savePhotoMetadata(photoId, key, fileName, fileSize, user, categor
     category: category || 'uncategorized',
     album: album || 'default',
     cloudFrontUrl: `https://${CLOUDFRONT_DOMAIN}/${key}`,
+    // Additional metadata fields
+    dateTaken: metadata.dateTaken || null,
+    location: metadata.location || null,
+    photographer: metadata.photographer || null,
+    caption: metadata.caption || null,
+    description: metadata.description || null,
   };
 
   await dynamoDb.send(new PutCommand({
@@ -361,7 +367,7 @@ export const handler = async (event) => {
     // POST /admin/photos/confirm - Save metadata after upload
     if (method === "POST" && path.includes("/confirm")) {
       const body = JSON.parse(event.body || "{}");
-      const { photoId, key, fileName, fileSize, category, album } = body;
+      const { photoId, key, fileName, fileSize, category, album, metadata } = body;
 
       if (!photoId || !key || !fileName) {
         return {
@@ -371,7 +377,16 @@ export const handler = async (event) => {
         };
       }
 
-      const photo = await savePhotoMetadata(photoId, key, fileName, fileSize, user, category, album);
+      // Validate caption length if provided
+      if (metadata?.caption && metadata.caption.length > 500) {
+        return {
+          statusCode: 400,
+          headers: corsHeaders,
+          body: JSON.stringify({ error: "Caption must be 500 characters or less" }),
+        };
+      }
+
+      const photo = await savePhotoMetadata(photoId, key, fileName, fileSize, user, category, album, metadata);
 
       return {
         statusCode: 200,

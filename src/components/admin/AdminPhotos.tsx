@@ -41,6 +41,11 @@ interface Photo {
   url: string;
   category?: string;
   album?: string;
+  caption?: string;
+  location?: string;
+  photographer?: string;
+  dateTaken?: string;
+  description?: string;
 }
 
 interface Props {
@@ -65,6 +70,13 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
   const [uploadAlbum, setUploadAlbum] = useState<string>("default");
   const [newCategory, setNewCategory] = useState<string>("");
   const [newAlbum, setNewAlbum] = useState<string>("");
+  const [photoMetadata, setPhotoMetadata] = useState({
+    caption: "",
+    location: "",
+    photographer: "",
+    dateTaken: "",
+    description: "",
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -117,6 +129,11 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         url: photo.cloudFrontUrl,
         category: photo.category || 'uncategorized',
         album: photo.album || 'default',
+        caption: photo.caption,
+        location: photo.location,
+        photographer: photo.photographer,
+        dateTaken: photo.dateTaken,
+        description: photo.description,
       }));
       setPhotos(mappedPhotos);
     } catch (err) {
@@ -291,6 +308,7 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           fileSize: resizedBlob.size,
           category: finalCategory || 'uncategorized',
           album: finalAlbum || 'default',
+          metadata: photoMetadata,
         }),
       });
 
@@ -311,6 +329,13 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
       setUploadAlbum('default');
       setNewCategory('');
       setNewAlbum('');
+      setPhotoMetadata({
+        caption: "",
+        location: "",
+        photographer: "",
+        dateTaken: "",
+        description: "",
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to upload photo. Please try again.");
     } finally {
@@ -526,6 +551,31 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
                 <Typography variant="body2" color="text.secondary">
                   Size: {(selectedPhoto.fileSize / 1024).toFixed(2)} KB
                 </Typography>
+                {selectedPhoto.caption && (
+                  <Typography variant="body2" sx={{ mt: 1, fontStyle: 'italic' }}>
+                    Caption: {selectedPhoto.caption}
+                  </Typography>
+                )}
+                {selectedPhoto.location && (
+                  <Typography variant="body2" color="text.secondary">
+                    Location: {selectedPhoto.location}
+                  </Typography>
+                )}
+                {selectedPhoto.photographer && (
+                  <Typography variant="body2" color="text.secondary">
+                    Photographer: {selectedPhoto.photographer}
+                  </Typography>
+                )}
+                {selectedPhoto.dateTaken && (
+                  <Typography variant="body2" color="text.secondary">
+                    Date Taken: {new Date(selectedPhoto.dateTaken).toLocaleDateString()}
+                  </Typography>
+                )}
+                {selectedPhoto.description && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    Description: {selectedPhoto.description}
+                  </Typography>
+                )}
               </Box>
             </DialogContent>
             <DialogActions>
@@ -612,6 +662,61 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
                 sx={{ mb: 2 }}
               />
             )}
+
+            <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>
+              Photo Information (Optional)
+            </Typography>
+
+            <TextField
+              fullWidth
+              label="Caption"
+              value={photoMetadata.caption}
+              onChange={(e) => setPhotoMetadata({ ...photoMetadata, caption: e.target.value })}
+              multiline
+              rows={2}
+              helperText={`${photoMetadata.caption.length}/500 characters`}
+              inputProps={{ maxLength: 500 }}
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Location"
+              value={photoMetadata.location}
+              onChange={(e) => setPhotoMetadata({ ...photoMetadata, location: e.target.value })}
+              placeholder="e.g., Easton High School Stadium"
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Photographer"
+              value={photoMetadata.photographer}
+              onChange={(e) => setPhotoMetadata({ ...photoMetadata, photographer: e.target.value })}
+              placeholder="e.g., John Doe"
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Date Taken"
+              type="date"
+              value={photoMetadata.dateTaken}
+              onChange={(e) => setPhotoMetadata({ ...photoMetadata, dateTaken: e.target.value })}
+              InputLabelProps={{ shrink: true }}
+              sx={{ mb: 2 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Description"
+              value={photoMetadata.description}
+              onChange={(e) => setPhotoMetadata({ ...photoMetadata, description: e.target.value })}
+              multiline
+              rows={3}
+              placeholder="Additional details about the photo"
+              sx={{ mb: 2 }}
+            />
 
             <input
               ref={fileInputRef}
