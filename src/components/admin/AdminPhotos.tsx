@@ -172,12 +172,13 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         },
         body: JSON.stringify({
           fileName: file.name,
-          contentType: file.type,
+          fileType: file.type,  // Changed from contentType to fileType
         }),
       });
 
       if (!uploadResponse.ok) {
-        throw new Error(`Failed to get upload URL: ${uploadResponse.status}`);
+        const errorData = await uploadResponse.json().catch(() => ({ error: "Unknown error" }));
+        throw new Error(errorData.error || `Failed to get upload URL: ${uploadResponse.status}`);
       }
 
       const { uploadUrl, photoId } = await uploadResponse.json();
