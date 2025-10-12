@@ -5,4 +5,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   base: "/", // Replace with your repository name
   plugins: [react()],
+  build: {
+    sourcemap: true, // Enable source maps for production builds
+  },
 });

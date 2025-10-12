@@ -43,9 +43,11 @@ interface Props {
 }
 
 const AdminAbout: React.FC<Props> = ({ idToken }) => {
+  console.log("AdminAbout component rendering");
+
   const [content, setContent] = useState<AboutContent>({
     missionStatement: "",
-    boardMembers: [],
+    boardMembers: [] as BoardMember[],  // Explicitly type as array
   });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -71,9 +73,35 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
       }
 
       const data = await response.json();
-      setContent(data);
+      console.log("API Response:", data); // Debug log
+
+      // The API returns { content: { missionStatement, boardMembers } }
+      // We need to extract the nested content
+      if (data && typeof data === 'object') {
+        // Check if data has a content property
+        const contentData = data.content || data;
+
+        // Ensure we have valid data structure
+        setContent({
+          missionStatement: contentData.missionStatement || "",
+          boardMembers: Array.isArray(contentData.boardMembers) ? contentData.boardMembers : [],
+        });
+      } else {
+        console.warn("Unexpected data structure:", data);
+        // Fallback if structure is unexpected
+        setContent({
+          missionStatement: "",
+          boardMembers: [],
+        });
+      }
     } catch (err) {
+      console.error("Error loading content:", err);
       setError(err instanceof Error ? err.message : "Failed to load content. Please try again.");
+      // Set default empty content on error
+      setContent({
+        missionStatement: "",
+        boardMembers: [],
+      });
     } finally {
       setLoading(false);
     }
@@ -136,7 +164,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
   const handleDeleteMember = (index: number) => {
     setContent({
       ...content,
-      boardMembers: content.boardMembers.filter((_, i) => i !== index),
+      boardMembers: (content.boardMembers || []).filter((_, i) => i !== index),
     });
   };
 
@@ -150,7 +178,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
 
     if (editingIndex !== null) {
       // Edit existing member
-      const updatedMembers = [...content.boardMembers];
+      const updatedMembers = [...(content.boardMembers || [])];
       updatedMembers[editingIndex] = editingMember;
       setContent({
         ...content,
@@ -160,7 +188,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
       // Add new member
       setContent({
         ...content,
-        boardMembers: [...content.boardMembers, editingMember],
+        boardMembers: [...(content.boardMembers || []), editingMember],
       });
     }
 
@@ -169,8 +197,16 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
     setEditingIndex(null);
   };
 
-  return (
-    <Box>
+  // Ensure content always has the expected structure
+  const safeContent = {
+    missionStatement: content?.missionStatement || "",
+    boardMembers: Array.isArray(content?.boardMembers) ? content.boardMembers : [],
+  };
+  console.log("SafeContent:", safeContent, "Type of boardMembers:", typeof safeContent.boardMembers, "Is Array:", Array.isArray(safeContent.boardMembers));
+
+  try {
+    return (
+      <Box>
       <Box sx={{ display: "flex", justifyContent: "space-between", mb: 3 }}>
         <Typography variant="h5">About Page Content</Typography>
         <Box>
@@ -221,7 +257,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
               fullWidth
               multiline
               rows={6}
-              value={content.missionStatement}
+              value={safeContent.missionStatement}
               onChange={handleMissionStatementChange}
               placeholder="Enter the organization's mission statement..."
               variant="outlined"
@@ -241,7 +277,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
               </Button>
             </Box>
 
-            {content.boardMembers.length === 0 ? (
+            {!safeContent?.boardMembers || !Array.isArray(safeContent.boardMembers) || safeContent.boardMembers.length === 0 ? (
               <Box sx={{ p: 3, textAlign: "center" }}>
                 <Typography variant="body1" color="text.secondary">
                   No board members added yet. Click "Add Member" to get started.
@@ -249,7 +285,7 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
               </Box>
             ) : (
               <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                {content.boardMembers.map((member, index) => (
+                {Array.isArray(safeContent.boardMembers) && safeContent.boardMembers.map((member, index) => (
                   <Card key={index} variant="outlined">
                     <CardContent>
                       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -352,7 +388,19 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
         </DialogActions>
       </Dialog>
     </Box>
-  );
+    );
+  } catch (error) {
+    console.error("Error in AdminAbout render:", error);
+    return (
+      <Box sx={{ p: 3 }}>
+        <Alert severity="error">
+          An error occurred while loading the About page editor.
+          <br />
+          Error details: {error instanceof Error ? error.message : String(error)}
+        </Alert>
+      </Box>
+    );
+  }
 };
 
 export default AdminAbout;
