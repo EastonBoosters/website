@@ -71,9 +71,11 @@ jobs:
 
           # Deploy admin stack (photo management and content management)
           cd aws/lambda/photo-management
-          zip ../../../photo-management.zip index.mjs package.json
+          npm install
+          zip -r ../../../photo-management.zip . -x "*.git*"
           cd ../content-management
-          zip ../../../content-management.zip index.mjs package.json
+          npm install
+          zip -r ../../../content-management.zip . -x "*.git*"
           cd ../../..
           aws s3 cp photo-management.zip s3://eastonboosters-website/
           aws s3 cp content-management.zip s3://eastonboosters-website/

@@ -198,7 +198,7 @@ export const handler = async (event) => {
     const method = event.httpMethod;
 
     // Public endpoint: GET /photos (no auth required)
-    if (method === "GET" && path === "/prod/photos") {
+    if (method === "GET" && (path === "/photos" || path === "/prod/photos")) {
       const photos = await listPhotos();
       return {
         statusCode: 200,
