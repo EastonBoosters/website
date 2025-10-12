@@ -102,10 +102,11 @@ Resources:
           AttributeType: "S"
         - AttributeName: "category"
           AttributeType: "S"
-        - AttributeName: "album"
-          AttributeType: "S"
         - AttributeName: "uploadedAt"
           AttributeType: "S"
+        # Album attribute will be added when album GSI is uncommented
+        # - AttributeName: "album"
+        #   AttributeType: "S"
       KeySchema:
         - AttributeName: "id"
           KeyType: "HASH"
