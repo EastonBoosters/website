@@ -16,6 +16,12 @@ import {
   DialogContent,
   DialogActions,
   LinearProgress,
+  TextField,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Select,
+  Chip,
 } from "@mui/material";
 import {
   CloudUpload,
@@ -33,6 +39,8 @@ interface Photo {
   fileSize: number;
   contentType: string;
   url: string;
+  category?: string;
+  album?: string;
 }
 
 interface Props {
@@ -48,18 +56,43 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [photoToDelete, setPhotoToDelete] = useState<Photo | null>(null);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [albums, setAlbums] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedAlbum, setSelectedAlbum] = useState<string>("all");
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [uploadCategory, setUploadCategory] = useState<string>("uncategorized");
+  const [uploadAlbum, setUploadAlbum] = useState<string>("default");
+  const [newCategory, setNewCategory] = useState<string>("");
+  const [newAlbum, setNewAlbum] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadPhotos();
+    loadCategories();
+    loadAlbums();
   }, [idToken]);
+
+  useEffect(() => {
+    loadPhotos();
+  }, [selectedCategory, selectedAlbum]);
 
   const loadPhotos = async () => {
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch(ADMIN_PHOTOS_API, {
+      // Build query parameters for filtering
+      const params = new URLSearchParams();
+      if (selectedCategory !== "all") {
+        params.append("category", selectedCategory);
+      }
+      if (selectedAlbum !== "all") {
+        params.append("album", selectedAlbum);
+      }
+
+      const url = `${ADMIN_PHOTOS_API}${params.toString() ? `?${params.toString()}` : ""}`;
+      const response = await fetch(url, {
         headers: {
           Authorization: `Bearer ${idToken}`,
         },
@@ -82,12 +115,38 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
         fileSize: photo.fileSize,
         contentType: photo.contentType || 'image/jpeg',
         url: photo.cloudFrontUrl,
+        category: photo.category || 'uncategorized',
+        album: photo.album || 'default',
       }));
       setPhotos(mappedPhotos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load photos. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadCategories = async () => {
+    try {
+      const response = await fetch("https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/categories");
+      if (response.ok) {
+        const data = await response.json();
+        setCategories(data.categories || []);
+      }
+    } catch (err) {
+      console.error("Failed to load categories:", err);
+    }
+  };
+
+  const loadAlbums = async () => {
+    try {
+      const response = await fetch("https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/albums");
+      if (response.ok) {
+        const data = await response.json();
+        setAlbums(data.albums || []);
+      }
+    } catch (err) {
+      console.error("Failed to load albums:", err);
     }
   };
 
@@ -145,11 +204,16 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
     });
   };
 
+  const handleUploadClick = () => {
+    setUploadDialogOpen(true);
+  };
+
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
     const file = files[0];
+    setUploadDialogOpen(false);
 
     // Validate file type
     if (!file.type.startsWith("image/")) {
@@ -221,6 +285,8 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           key,  // Add the key field
           fileName: file.name,
           fileSize: resizedBlob.size,
+          category: uploadCategory || 'uncategorized',
+          album: uploadAlbum || 'default',
         }),
       });
 
@@ -290,23 +356,56 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           >
             Refresh
           </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            style={{ display: "none" }}
-            onChange={handleFileSelect}
-          />
           <Button
             variant="contained"
             startIcon={uploading ? <CircularProgress size={20} /> : <CloudUpload />}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={handleUploadClick}
             disabled={uploading || loading}
           >
             {uploading ? "Uploading..." : "Upload Photo"}
           </Button>
         </Box>
       </Box>
+
+      {/* Filter Controls */}
+      <Paper sx={{ mb: 3, p: 2 }}>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormControl fullWidth>
+              <InputLabel>Category</InputLabel>
+              <Select
+                value={selectedCategory}
+                label="Category"
+                onChange={(e) => setSelectedCategory(e.target.value)}
+              >
+                <MenuItem value="all">All Categories</MenuItem>
+                {categories.map((cat) => (
+                  <MenuItem key={cat} value={cat}>
+                    {cat}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormControl fullWidth>
+              <InputLabel>Album</InputLabel>
+              <Select
+                value={selectedAlbum}
+                label="Album"
+                onChange={(e) => setSelectedAlbum(e.target.value)}
+              >
+                <MenuItem value="all">All Albums</MenuItem>
+                {albums.map((alb) => (
+                  <MenuItem key={alb} value={alb}>
+                    {alb}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+        </Grid>
+      </Paper>
 
       {error && (
         <Alert severity="error" sx={{ mb: 3 }}>
@@ -354,22 +453,28 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
                   sx={{ objectFit: "cover", cursor: "pointer" }}
                   onClick={() => setSelectedPhoto(photo)}
                 />
-                <CardActions sx={{ justifyContent: "space-between", px: 2 }}>
-                  <Box>
+                <CardActions sx={{ justifyContent: "space-between", px: 2, flexDirection: "column", alignItems: "flex-start" }}>
+                  <Box sx={{ width: "100%", mb: 1 }}>
                     <Typography variant="caption" display="block" noWrap sx={{ maxWidth: 150 }}>
                       {photo.fileName}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" display="block">
                       {new Date(photo.uploadedAt).toLocaleDateString()}
                     </Typography>
+                    <Box sx={{ mt: 0.5, display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+                      <Chip label={photo.category || 'uncategorized'} size="small" color="primary" variant="outlined" />
+                      <Chip label={photo.album || 'default'} size="small" color="secondary" variant="outlined" />
+                    </Box>
                   </Box>
-                  <IconButton
-                    size="small"
-                    color="error"
-                    onClick={() => handleDeleteClick(photo)}
-                  >
-                    <Delete />
-                  </IconButton>
+                  <Box sx={{ width: "100%", display: "flex", justifyContent: "flex-end" }}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => handleDeleteClick(photo)}
+                    >
+                      <Delete />
+                    </IconButton>
+                  </Box>
                 </CardActions>
               </Card>
             </Grid>
@@ -416,6 +521,107 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
             </DialogActions>
           </>
         )}
+      </Dialog>
+
+      {/* Upload Dialog */}
+      <Dialog
+        open={uploadDialogOpen}
+        onClose={() => setUploadDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Upload Photo</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 2 }}>
+            <FormControl fullWidth sx={{ mb: 2 }}>
+              <InputLabel>Category</InputLabel>
+              <Select
+                value={uploadCategory}
+                label="Category"
+                onChange={(e) => {
+                  setUploadCategory(e.target.value);
+                  if (e.target.value !== 'new') {
+                    setNewCategory('');
+                  }
+                }}
+              >
+                <MenuItem value="uncategorized">Uncategorized</MenuItem>
+                {categories.filter(c => c !== 'uncategorized').map((cat) => (
+                  <MenuItem key={cat} value={cat}>
+                    {cat}
+                  </MenuItem>
+                ))}
+                <MenuItem value="new">+ Create New Category</MenuItem>
+              </Select>
+            </FormControl>
+
+            {uploadCategory === 'new' && (
+              <TextField
+                fullWidth
+                label="New Category Name"
+                value={newCategory}
+                onChange={(e) => {
+                  setNewCategory(e.target.value);
+                  setUploadCategory(e.target.value);
+                }}
+                sx={{ mb: 2 }}
+              />
+            )}
+
+            <FormControl fullWidth sx={{ mb: 2 }}>
+              <InputLabel>Album</InputLabel>
+              <Select
+                value={uploadAlbum}
+                label="Album"
+                onChange={(e) => {
+                  setUploadAlbum(e.target.value);
+                  if (e.target.value !== 'new') {
+                    setNewAlbum('');
+                  }
+                }}
+              >
+                <MenuItem value="default">Default</MenuItem>
+                {albums.filter(a => a !== 'default').map((alb) => (
+                  <MenuItem key={alb} value={alb}>
+                    {alb}
+                  </MenuItem>
+                ))}
+                <MenuItem value="new">+ Create New Album</MenuItem>
+              </Select>
+            </FormControl>
+
+            {uploadAlbum === 'new' && (
+              <TextField
+                fullWidth
+                label="New Album Name"
+                value={newAlbum}
+                onChange={(e) => {
+                  setNewAlbum(e.target.value);
+                  setUploadAlbum(e.target.value);
+                }}
+                sx={{ mb: 2 }}
+              />
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handleFileSelect}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setUploadDialogOpen(false)}>Cancel</Button>
+          <Button
+            onClick={() => fileInputRef.current?.click()}
+            variant="contained"
+            disabled={!uploadCategory || !uploadAlbum}
+          >
+            Select File
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* Delete Confirmation Dialog */}

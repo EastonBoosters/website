@@ -13,6 +13,11 @@ import {
   Dialog,
   DialogContent,
   IconButton,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Grid,
 } from "@mui/material";
 import { Close, NavigateBefore, NavigateNext } from "@mui/icons-material";
 
@@ -23,6 +28,8 @@ interface Photo {
   fileName: string;
   uploadedAt: string;
   url: string;
+  category?: string;
+  album?: string;
 }
 
 const Photos: React.FC = () => {
@@ -32,17 +39,37 @@ const Photos: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [albums, setAlbums] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedAlbum, setSelectedAlbum] = useState<string>("all");
 
   useEffect(() => {
     loadPhotos();
+    loadCategories();
+    loadAlbums();
   }, []);
+
+  useEffect(() => {
+    loadPhotos();
+  }, [selectedCategory, selectedAlbum]);
 
   const loadPhotos = async () => {
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch(PHOTOS_API);
+      // Build query parameters for filtering
+      const params = new URLSearchParams();
+      if (selectedCategory !== "all") {
+        params.append("category", selectedCategory);
+      }
+      if (selectedAlbum !== "all") {
+        params.append("album", selectedAlbum);
+      }
+
+      const url = `${PHOTOS_API}${params.toString() ? `?${params.toString()}` : ""}`;
+      const response = await fetch(url);
 
       if (!response.ok) {
         throw new Error(`Failed to load photos: ${response.status}`);
@@ -55,12 +82,38 @@ const Photos: React.FC = () => {
         fileName: photo.fileName,
         uploadedAt: photo.uploadedAt,
         url: photo.cloudFrontUrl,
+        category: photo.category || 'uncategorized',
+        album: photo.album || 'default',
       }));
       setPhotos(mappedPhotos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load photos. Please try again later.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadCategories = async () => {
+    try {
+      const response = await fetch("https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/categories");
+      if (response.ok) {
+        const data = await response.json();
+        setCategories(data.categories || []);
+      }
+    } catch (err) {
+      console.error("Failed to load categories:", err);
+    }
+  };
+
+  const loadAlbums = async () => {
+    try {
+      const response = await fetch("https://lax59q41dk.execute-api.us-east-2.amazonaws.com/prod/albums");
+      if (response.ok) {
+        const data = await response.json();
+        setAlbums(data.albums || []);
+      }
+    } catch (err) {
+      console.error("Failed to load albums:", err);
     }
   };
 
@@ -100,6 +153,47 @@ const Photos: React.FC = () => {
         <Typography variant="h4" component="h1" gutterBottom>
           Photos
         </Typography>
+
+        {/* Filter Controls */}
+        <Paper sx={{ p: 2, mb: 2 }}>
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <FormControl fullWidth>
+                <InputLabel>Category</InputLabel>
+                <Select
+                  value={selectedCategory}
+                  label="Category"
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                >
+                  <MenuItem value="all">All Categories</MenuItem>
+                  {categories.map((cat) => (
+                    <MenuItem key={cat} value={cat}>
+                      {cat}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <FormControl fullWidth>
+                <InputLabel>Album</InputLabel>
+                <Select
+                  value={selectedAlbum}
+                  label="Album"
+                  onChange={(e) => setSelectedAlbum(e.target.value)}
+                >
+                  <MenuItem value="all">All Albums</MenuItem>
+                  {albums.map((alb) => (
+                    <MenuItem key={alb} value={alb}>
+                      {alb}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+          </Grid>
+        </Paper>
+
         <Paper sx={{ p: 2 }}>
           {loading ? (
             <Box sx={{ display: "flex", justifyContent: "center", py: 5 }}>
