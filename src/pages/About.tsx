@@ -109,7 +109,7 @@ const About: React.FC = () => {
               Board of Directors
             </Typography>
 
-            {content.boardMembers.length === 0 ? (
+            {!content.boardMembers || content.boardMembers.length === 0 ? (
               <Alert severity="info">
                 Board member information is being updated. Please check back soon.
               </Alert>
