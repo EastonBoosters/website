@@ -193,7 +193,25 @@ export const handler = async (event) => {
   }
 
   try {
-    // Verify authentication
+    // Route based on HTTP method and path
+    const path = event.path || event.requestContext?.resourcePath;
+    const method = event.httpMethod;
+
+    // Public endpoint: GET /photos (no auth required)
+    if (method === "GET" && path === "/prod/photos") {
+      const photos = await listPhotos();
+      return {
+        statusCode: 200,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Methods": "GET,OPTIONS",
+        },
+        body: JSON.stringify({ photos }),
+      };
+    }
+
+    // All other endpoints require authentication
     const authHeader = event.headers?.Authorization || event.headers?.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return {
@@ -215,10 +233,6 @@ export const handler = async (event) => {
     }
 
     const user = verification.user;
-
-    // Route based on HTTP method and path
-    const path = event.path || event.requestContext?.resourcePath;
-    const method = event.httpMethod;
 
     // POST /admin/photos/upload - Generate presigned URL
     if (method === "POST" && path.includes("/upload")) {
