@@ -321,6 +321,22 @@ Resources:
       ParentId: !GetAtt AdminApiGateway.RootResourceId
       PathPart: photos
 
+  # Categories resource (no auth required)
+  CategoriesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !GetAtt AdminApiGateway.RootResourceId
+      PathPart: categories
+
+  # Albums resource (no auth required)
+  AlbumsResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ParentId: !GetAtt AdminApiGateway.RootResourceId
+      PathPart: albums
+
   # API Methods
   PhotosUploadMethod:
     Type: AWS::ApiGateway::Method
@@ -400,6 +416,32 @@ Resources:
     Properties:
       RestApiId: !Ref AdminApiGateway
       ResourceId: !Ref PublicPhotosResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  # Categories GET Method (no auth)
+  CategoriesGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref CategoriesResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${PhotoManagementLambda.Arn}/invocations"
+
+  # Albums GET Method (no auth)
+  AlbumsGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref AlbumsResource
       HttpMethod: GET
       AuthorizationType: NONE
       Integration:
@@ -622,6 +664,66 @@ Resources:
           ResponseModels:
             application/json: "Empty"
 
+  # Categories OPTIONS Method (no auth, open CORS)
+  CategoriesOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref CategoriesResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          ResponseModels:
+            application/json: "Empty"
+
+  # Albums OPTIONS Method (no auth, open CORS)
+  AlbumsOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AdminApiGateway
+      ResourceId: !Ref AlbumsResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ""
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          ResponseModels:
+            application/json: "Empty"
+
   # Lambda Permissions
   PhotoManagementLambdaPermission:
     Type: AWS::Lambda::Permission
@@ -657,10 +759,14 @@ Resources:
       - AdminContentAboutOptionsMethod
       - PublicPhotosGetMethod
       - PublicPhotosOptionsMethod
+      - CategoriesGetMethod
+      - CategoriesOptionsMethod
+      - AlbumsGetMethod
+      - AlbumsOptionsMethod
     Properties:
       RestApiId: !Ref AdminApiGateway
       StageName: prod
-      Description: "Admin API deployment with public photos endpoint"
+      Description: "Admin API deployment with public photos, categories, and albums endpoints"
 
 Outputs:
   AdminApiURL:
