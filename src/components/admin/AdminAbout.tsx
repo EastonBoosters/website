@@ -119,14 +119,15 @@ const AdminAbout: React.FC<Props> = ({ idToken }) => {
           Authorization: `Bearer ${idToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(content),
+        body: JSON.stringify({ content }),  // Wrap content in an object
       });
 
       if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
         if (response.status === 403) {
           throw new Error("Access denied. Only eastonboosters.org accounts are allowed.");
         }
-        throw new Error(`API error: ${response.status}`);
+        throw new Error(errorData.error || `API error: ${response.status}`);
       }
 
       setSuccessMessage("About page content updated successfully!");
