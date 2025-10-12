@@ -102,11 +102,10 @@ Resources:
           AttributeType: "S"
         - AttributeName: "category"
           AttributeType: "S"
+        - AttributeName: "album"
+          AttributeType: "S"
         - AttributeName: "uploadedAt"
           AttributeType: "S"
-        # Album attribute will be added when album GSI is uncommented
-        # - AttributeName: "album"
-        #   AttributeType: "S"
       KeySchema:
         - AttributeName: "id"
           KeyType: "HASH"
@@ -119,15 +118,14 @@ Resources:
               KeyType: "RANGE"
           Projection:
             ProjectionType: "ALL"
-        # Album GSI will be added in a separate deployment (DynamoDB allows only 1 GSI creation at a time)
-        # - IndexName: "album-uploadedAt-index"
-        #   KeySchema:
-        #     - AttributeName: "album"
-        #       KeyType: "HASH"
-        #     - AttributeName: "uploadedAt"
-        #       KeyType: "RANGE"
-        #   Projection:
-        #     ProjectionType: "ALL"
+        - IndexName: "album-uploadedAt-index"
+          KeySchema:
+            - AttributeName: "album"
+              KeyType: "HASH"
+            - AttributeName: "uploadedAt"
+              KeyType: "RANGE"
+          Projection:
+            ProjectionType: "ALL"
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
