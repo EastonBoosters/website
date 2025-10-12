@@ -132,7 +132,7 @@ Resources:
       Code:
         S3Bucket: eastonboosters-website
         S3Key: photo-management.zip
-      Runtime: nodejs22.x
+      Runtime: nodejs20.x
       Timeout: 30
       Environment:
         Variables:
@@ -181,7 +181,7 @@ Resources:
       Code:
         S3Bucket: eastonboosters-website
         S3Key: content-management.zip
-      Runtime: nodejs22.x
+      Runtime: nodejs20.x
       Timeout: 10
       Environment:
         Variables:
