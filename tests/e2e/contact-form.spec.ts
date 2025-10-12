@@ -274,8 +274,8 @@ test.describe('Contact Form - Accessibility', () => {
       el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby')
     );
 
-    // This is optional - just documenting best practices
-    console.log('Form has ARIA attributes:', hasAriaLabel);
+    // Assert that the form has ARIA attributes for accessibility
+    expect(hasAriaLabel).toBeTruthy();
   });
 });
 
@@ -288,7 +288,8 @@ test.describe('Contact Form - reCAPTCHA Integration', () => {
     const recaptcha = page.locator('.g-recaptcha, iframe[src*="recaptcha"]');
     const isRecaptchaPresent = await recaptcha.count().then((count) => count > 0);
 
-    console.log('reCAPTCHA present:', isRecaptchaPresent);
+    // Optionally, add an assertion if needed:
+    // expect(isRecaptchaPresent).toBe(true); // or .toBe(false) depending on your requirement
 
     // This test is informational - reCAPTCHA may or may not be present
   });

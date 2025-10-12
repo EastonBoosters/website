@@ -486,6 +486,47 @@ This will generate a coverage report showing:
 - Function coverage
 - Statement coverage
 
+## Staging Environment
+
+### Overview
+
+A staging environment has been configured to allow safe testing before production deployment.
+
+### Deployment Workflow
+
+1. **Automatic Deployment**: Pushes to `develop` or `staging` branches trigger automatic staging deployment
+2. **PR Preview**: Pull requests to `main` automatically deploy to staging for review
+3. **Manual Trigger**: Can be manually triggered via GitHub Actions
+
+### Staging Infrastructure
+
+- **CloudFormation Stack**: `easton-boosters-staging`
+- **Admin Stack**: `easton-boosters-admin-staging`
+- **DynamoDB Tables**: Separate staging tables with `-Staging` suffix
+- **API Gateway**: Separate staging API with lower rate limits
+- **Lambda Functions**: Separate staging functions with shorter log retention
+
+### Testing on Staging
+
+```bash
+# Update .env.test to point to staging
+TEST_BASE_URL=https://staging.eastonboosters.org
+
+# Run E2E tests against staging
+npm run test:e2e
+```
+
+### Staging vs Production Differences
+
+| Feature | Staging | Production |
+|---------|---------|------------|
+| Email Limit | 100/month | 3000/month |
+| CORS | Allow all origins | Specific origin only |
+| Log Retention | 7 days | 30 days |
+| Rate Limit | 20 req/s | 10 req/s |
+| Burst Limit | 40 req | 20 req |
+| Alarms | Disabled | Enabled |
+
 ## Future Improvements
 
 ### Short-term

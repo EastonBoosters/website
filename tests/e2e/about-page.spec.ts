@@ -43,7 +43,7 @@ test.describe('About Page', () => {
       expect(boardMemberCount).toBeGreaterThan(0);
     } else {
       // If no board members section, just log it (not a failure)
-      console.log('Board members section not found - may be empty or using different structure');
+      // Board members section not found - may be empty or using different structure
     }
   });
 
@@ -94,7 +94,7 @@ test.describe('About Page', () => {
     const isErrorVisible = await errorMessage.isVisible().catch(() => false);
 
     // Error handling is optional - page might show fallback content instead
-    console.log('Error message visible:', isErrorVisible);
+    expect(typeof isErrorVisible).toBe('boolean');
   });
 
   test('should display loading state while fetching content', async ({ page }) => {

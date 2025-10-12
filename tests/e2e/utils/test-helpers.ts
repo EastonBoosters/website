@@ -58,7 +58,7 @@ export async function waitForAPIResponse(
   page: Page,
   urlPattern: string | RegExp,
   timeout: number = 10000
-): Promise<any> {
+): Promise<import("@playwright/test").APIResponse> {
   const response = await page.waitForResponse(
     (response) => {
       const url = response.url();

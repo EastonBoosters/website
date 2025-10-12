@@ -63,7 +63,7 @@ test.describe('Public Photos Gallery', () => {
 
     // Loading indicator should appear briefly
     // This test is informational - loading state is not strictly required
-    console.log('Loading indicator visible:', isLoadingVisible);
+    expect(isLoadingVisible).toBe(true);
   });
 
   test('should open photo lightbox on click', async ({ page }) => {
