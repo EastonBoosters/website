@@ -69,7 +69,7 @@ async function verifyGoogleToken(idToken) {
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://eastonboosters.org",
   "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
   "Access-Control-Allow-Credentials": "true",
 };
 
