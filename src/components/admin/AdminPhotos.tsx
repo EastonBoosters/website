@@ -274,6 +274,10 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
       setUploadProgress(80);
 
       // Confirm upload with metadata
+      // Use newCategory/newAlbum if creating new ones, otherwise use the selected values
+      const finalCategory = uploadCategory === 'new' ? newCategory : uploadCategory;
+      const finalAlbum = uploadAlbum === 'new' ? newAlbum : uploadAlbum;
+
       const confirmResponse = await fetch(`${ADMIN_PHOTOS_API}/confirm`, {
         method: "POST",
         headers: {
@@ -285,8 +289,8 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           key,  // Add the key field
           fileName: file.name,
           fileSize: resizedBlob.size,
-          category: uploadCategory || 'uncategorized',
-          album: uploadAlbum || 'default',
+          category: finalCategory || 'uncategorized',
+          album: finalAlbum || 'default',
         }),
       });
 
@@ -297,8 +301,16 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
 
       setUploadProgress(100);
 
-      // Reload photos
+      // Reload photos, categories, and albums
       await loadPhotos();
+      await loadCategories();
+      await loadAlbums();
+
+      // Reset form state
+      setUploadCategory('uncategorized');
+      setUploadAlbum('default');
+      setNewCategory('');
+      setNewAlbum('');
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to upload photo. Please try again.");
     } finally {
@@ -562,7 +574,6 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
                 value={newCategory}
                 onChange={(e) => {
                   setNewCategory(e.target.value);
-                  setUploadCategory(e.target.value);
                 }}
                 sx={{ mb: 2 }}
               />
@@ -597,7 +608,6 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
                 value={newAlbum}
                 onChange={(e) => {
                   setNewAlbum(e.target.value);
-                  setUploadAlbum(e.target.value);
                 }}
                 sx={{ mb: 2 }}
               />
@@ -617,7 +627,12 @@ const AdminPhotos: React.FC<Props> = ({ idToken }) => {
           <Button
             onClick={() => fileInputRef.current?.click()}
             variant="contained"
-            disabled={!uploadCategory || !uploadAlbum}
+            disabled={
+              !uploadCategory ||
+              !uploadAlbum ||
+              (uploadCategory === 'new' && !newCategory.trim()) ||
+              (uploadAlbum === 'new' && !newAlbum.trim())
+            }
           >
             Select File
           </Button>
